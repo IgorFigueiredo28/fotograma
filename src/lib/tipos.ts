@@ -14,7 +14,9 @@ export interface Movie extends MovieLite {
   director: string;
   poster: string | null;
   backdrop: string | null;
-  /** De onde sai a cena. null quando o filme não tem vídeo jogável. */
+  /** Coletânea a que o filme pertence (Velozes e Furiosos, Matrix), se houver. */
+  colecao: Colecao | null;
+  /** De onde sai a cena. null quando o filme não tem quadros jogáveis. */
   cena: SceneRef | null;
 }
 

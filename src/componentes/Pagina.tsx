@@ -50,7 +50,7 @@ export function NotaDemonstracao() {
   return (
     <p className="mt-10 max-w-[62ch] text-xs text-sussurro">
       Modo demonstração: sem chave do TMDB, as cenas são simuladas e mostram pistas em texto.
-      Defina TMDB_API_KEY no servidor para jogar com trailers.
+      Defina TMDB_API_KEY no servidor para jogar com quadros dos filmes.
     </p>
   );
 }

@@ -4,7 +4,7 @@ import type { Cena } from '../cena';
 
 interface Props {
   cena: Cena;
-  /** No resultado, o quadro congelado ganha cor. */
+  /** No resultado, a imagem de fundo do filme aparece se não houver quadro na tela. */
   cor?: boolean;
   /** Incrementa a cada palpite errado: o quadro escurece e treme. */
   tremor?: number;
@@ -43,12 +43,8 @@ export function Palco({ cena, cor = false, tremor = 0, flash = 0, aviso, fundo, 
   }, [flash, reduz, clarao]);
 
   const visivel = cena.status === 'tocando' || cena.status === 'congelada';
-  const colorido = cena.status === 'tocando' || (cor && visivel);
-  const filtro = !visivel
-    ? 'blur(14px) grayscale(1) brightness(1)'
-    : colorido
-      ? 'blur(0px) grayscale(0) brightness(1)'
-      : 'blur(0px) grayscale(1) brightness(0.5)';
+  // A revelação: de desfocado e sem cor para nítido e colorido. O quadro fica assim.
+  const filtro = visivel ? 'blur(0px) grayscale(0)' : 'blur(14px) grayscale(1)';
   const mostrarFundo = Boolean(fundo) && cor && !visivel;
 
   return (

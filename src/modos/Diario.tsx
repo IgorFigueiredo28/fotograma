@@ -15,7 +15,7 @@ import { candidatosDoDia, dataLocal, diaAnterior } from '../lib/sorteio';
 import type { Movie } from '../lib/tipos';
 import { CHANCES, RodadaSolo, type Desfecho, type Progresso } from './RodadaSolo';
 
-/** Trocas seguidas por vídeo indisponível antes de desistir e avisar. */
+/** Trocas seguidas por imagem indisponível antes de desistir e avisar. */
 const MAX_TROCAS = 4;
 
 function dataCurta(data: string): string {
@@ -144,12 +144,12 @@ export function Diario() {
     trocas.current += 1;
     if (trocas.current > MAX_TROCAS) {
       setFilme(null);
-      setFalha('O vídeo não carregou. Confira a conexão e tente de novo.');
+      setFalha('A imagem do filme não carregou. Confira a conexão e tente de novo.');
       return;
     }
     pulo.current += 1;
     persistir({ ...lerDiario(), andamento: null });
-    setAviso('Vídeo indisponível. Trocamos o filme de hoje.');
+    setAviso('Imagem indisponível. Trocamos o filme de hoje.');
     setFilme(null);
     setTentativa((n) => n + 1);
   }
@@ -165,7 +165,7 @@ export function Diario() {
         <section className="max-w-[62ch] pt-6 sm:pt-12">
           <h1 className="titulo display">O filme de hoje</h1>
           <p className="mt-4 text-lg text-sussurro">
-            Três chances. Em cada uma, você escolhe um momento novo, vê 4 segundos e dá um palpite.
+            Três chances. Em cada uma, você escolhe um momento novo, vê um quadro do filme e dá um palpite.
           </p>
           <h2 className="mt-10 font-semibold">Meta de pontos</h2>
           <p className="mb-3 text-sussurro">Cada dia certo vale 1 ponto.</p>

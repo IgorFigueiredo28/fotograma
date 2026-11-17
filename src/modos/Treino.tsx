@@ -89,10 +89,10 @@ export function Treino() {
     trocas.current += 1;
     if (trocas.current > MAX_TROCAS) {
       setFilme(null);
-      setFalha('O vídeo não carregou. Confira a conexão e tente de novo.');
+      setFalha('A imagem do filme não carregou. Confira a conexão e tente de novo.');
       return;
     }
-    setAviso('Vídeo indisponível. Trocamos de filme.');
+    setAviso('Imagem indisponível. Trocamos de filme.');
     void proximo();
   }
 

@@ -4,7 +4,7 @@ import { Creditos } from '../componentes/Creditos';
 import { LegendaDupla } from '../componentes/LegendaDupla';
 import { Palco } from '../componentes/Palco';
 import { Palpite } from '../componentes/Palpite';
-import { Pelicula } from '../componentes/Pelicula';
+import { Pelicula, type Zona } from '../componentes/Pelicula';
 import { Timecode } from '../componentes/Timecode';
 import { lista } from '../lib/tempo';
 import type { Movie, MovieLite } from '../lib/tipos';
@@ -31,7 +31,7 @@ interface Props {
   encerrada?: Desfecho;
   aoProgredir?(p: Progresso): void;
   aoTerminar(d: Desfecho): void;
-  /** O vídeo não carregou ou parou: quem chamou troca o filme. */
+  /** A cena não carregou: quem chamou troca o filme. */
   aoIndisponivel(): void;
   /** Permite desistir do filme (Treino). */
   podePular?: boolean;
@@ -79,8 +79,8 @@ export function RodadaSolo({
   const [tremor, setTremor] = useState(0);
   const [flash, setFlash] = useState(0);
 
-  // Rodada que já chegou encerrada não precisa montar o vídeo. Vale só o que
-  // veio na montagem: terminar agora não pode desmontar o quadro congelado.
+  // Rodada que já chegou encerrada não precisa montar a cena. Vale só o que
+  // veio na montagem: terminar agora não pode desmontar o quadro que está na tela.
   const [chegouEncerrada] = useState(Boolean(encerrada));
   const cena = useCena(chegouEncerrada ? null : filme.cena, aoIndisponivel);
 
@@ -94,8 +94,32 @@ export function RodadaSolo({
   const pronta = cena.duracao > 0;
   const revelada = tempos.length >= chance;
   const anteriores = revelada ? tempos.slice(0, -1) : tempos;
-  const valido = anteriores.every((p) => Math.abs(p - t) >= DISTANCIA);
   const ocupada = cena.status === 'buscando' || cena.status === 'tocando';
+
+  // Quadro parado some ao recarregar a página: volta sozinho, sem pedir clique.
+  useEffect(() => {
+    if (!fim && revelada && cena.estatica && cena.status === 'pronta') {
+      cena.tocar(tempos[tempos.length - 1]);
+    }
+  }, [fim, revelada, cena, tempos]);
+
+  /*
+   * Cada chance precisa de um momento novo: a pelo menos 10 s dos anteriores
+   * e, quando a cena é em quadros, fora do trecho que mostra um quadro já visto.
+   */
+  const zonas: Zona[] = anteriores.map((p) => {
+    const quadro = cena.trecho(p);
+    return {
+      de: Math.min(quadro?.de ?? p, p - DISTANCIA),
+      ate: Math.max(quadro?.ate ?? p, p + DISTANCIA),
+    };
+  });
+  const valido = anteriores.every((p) => {
+    const quadro = cena.trecho(p);
+    const longe = Math.abs(p - t) >= DISTANCIA;
+    const outroQuadro = !quadro || t < quadro.de || t >= quadro.ate;
+    return longe && outroQuadro;
+  });
 
   function revelar() {
     if (!pronta || revelada || !valido) return;
@@ -126,21 +150,22 @@ export function RodadaSolo({
     else aoProgredir?.({ tempos, palpites: novos });
   }
 
-  // Com a cena revelada, fita e timecode mostram exatamente o momento confirmado.
+  // Com o quadro revelado, fita e timecode mostram exatamente o momento confirmado.
   const mostrado = revelada ? tempos[tempos.length - 1] : t;
   const legenda = fim ? null : dica(filme, chance);
 
   let aviso = '';
   if (!fim) {
     if (cena.status === 'carregando' || cena.status === 'vazia') aviso = 'Carregando filme';
-    else if (cena.status === 'buscando') aviso = 'Buscando o quadro';
-    else if (cena.status === 'falhou') aviso = 'Vídeo indisponível. Trocando de filme';
-    else if (revelada) aviso = 'Cena já revelada. Use Rever para assistir de novo.';
-    else if (chance === 1) aviso = 'Arraste a película e revele 4 segundos do filme.';
+    else if (cena.status === 'buscando') aviso = 'Revelando o quadro';
+    else if (cena.status === 'falhou') aviso = 'Imagem indisponível. Trocando de filme';
+    else if (revelada) aviso = 'Quadro já revelado. Use Rever para ver de novo.';
+    else if (chance === 1) aviso = 'Arraste a película e revele um quadro do filme.';
     else aviso = 'Escolha outro momento na película.';
   }
 
-  const podeRever = !fim && revelada && pronta && !ocupada;
+  // Só vídeo precisa de "Rever"; quadro parado continua na tela.
+  const podeRever = !fim && revelada && pronta && !ocupada && !cena.estatica;
 
   return (
     <>
@@ -168,8 +193,7 @@ export function RodadaSolo({
               valor={mostrado}
               aoMudar={setT}
               travada={revelada}
-              marcas={anteriores}
-              distancia={DISTANCIA}
+              zonas={zonas}
             />
           </div>
           <div className="mt-3 text-center">
@@ -220,14 +244,14 @@ export function RodadaSolo({
                 onClick={revelar}
                 disabled={!pronta || revelada || !valido}
               >
-                Revelar cena
+                Revelar quadro
               </button>
             </div>
           </div>
 
           <div className="mt-3 min-h-6 text-xs text-sussurro" aria-live="polite">
             {!revelada && !valido && (
-              <p>Fique a pelo menos {DISTANCIA} s dos momentos já usados (áreas riscadas).</p>
+              <p>Escolha um momento fora das áreas riscadas: elas levam a quadros que você já viu.</p>
             )}
             {palpites.length > 0 && (
               <p>
@@ -246,7 +270,7 @@ export function RodadaSolo({
             <Palpite
               aoPalpitar={palpitar}
               desativado={!revelada}
-              motivo="Revele a cena para palpitar"
+              motivo="Revele o quadro para palpitar"
             />
           </div>
         </>

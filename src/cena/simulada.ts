@@ -2,13 +2,13 @@ import { pistasDe } from '../lib/mocks';
 import { hash, semente } from '../lib/sorteio';
 import { CenaIndisponivel, type SceneProvider } from './SceneProvider';
 
-/** Duração fictícia, parecida com a de um trailer. */
-const DURACAO = 150;
+/** Duração fictícia, parecida com a de um longa (1 h 50 min). */
+const DURACAO = 6600;
 
 /**
- * Cena de demonstração para rodar sem TMDB nem YouTube. Desenha luzes
- * abstratas e mostra uma pista em texto; o momento escolhido na película
- * decide a pista, então escolher outro tempo continua valendo a pena.
+ * Cena de demonstração para rodar sem TMDB. Em vez de um quadro do filme,
+ * desenha luzes abstratas e mostra uma pista em texto; o momento escolhido
+ * na película decide a pista, como decide o quadro no jogo de verdade.
  */
 export const provedorSimulado: SceneProvider = {
   id: 'simulada',
@@ -26,21 +26,14 @@ export const provedorSimulado: SceneProvider = {
     if (!ctx) throw new CenaIndisponivel('canvas indisponível');
 
     const matiz = hash(String(ref.id)) % 360;
-    const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let quadro = 0;
-    let fim: ReturnType<typeof setTimeout> | undefined;
-    let soltar: (() => void) | null = null;
-
-    const trecho = (t: number) =>
-      Math.min(pistas.length - 1, Math.floor((t / DURACAO) * pistas.length));
+    const passo = DURACAO / pistas.length;
+    const trecho = (t: number) => Math.min(pistas.length - 1, Math.max(0, Math.floor(t / passo)));
 
     function desenhar(t: number) {
       const w = Math.max(1, Math.round(tela.clientWidth));
       const h = Math.max(1, Math.round(tela.clientHeight));
-      if (tela.width !== w || tela.height !== h) {
-        tela.width = w;
-        tela.height = h;
-      }
+      tela.width = w;
+      tela.height = h;
       const s = trecho(t);
       const rng = semente(hash(`${ref.provider}:${matiz}:${s}`));
       const h1 = (matiz + s * 29) % 360;
@@ -52,10 +45,10 @@ export const provedorSimulado: SceneProvider = {
       ctx!.fillStyle = fundo;
       ctx!.fillRect(0, 0, w, h);
 
-      // Luzes desfocadas que derivam devagar com o tempo.
+      // Luzes desfocadas, em posições fixas para cada pista.
       for (let i = 0; i < 9; i++) {
-        const x = (rng() + 0.04 * Math.sin(t * 0.7 + i * 1.7)) * w;
-        const y = (rng() + 0.03 * Math.cos(t * 0.5 + i)) * h;
+        const x = rng() * w;
+        const y = rng() * h;
         const r = (0.08 + rng() * 0.2) * w;
         const luz = ctx!.createRadialGradient(x, y, 0, x, y, r);
         luz.addColorStop(0, `hsla(${(h2 + rng() * 50) % 360} 75% 62% / 0.26)`);
@@ -69,40 +62,21 @@ export const provedorSimulado: SceneProvider = {
     return {
       duration: DURACAO,
       resolved: ref,
+      still: true,
 
-      playClip(inicio, tamanho, aoIniciar) {
-        soltar?.();
-        return new Promise<void>((ok) => {
-          const encerrar = () => {
-            cancelAnimationFrame(quadro);
-            clearTimeout(fim);
-            soltar = null;
-            ok();
-          };
-          soltar = encerrar;
-          desenhar(inicio);
-          aoIniciar?.();
-          // O timer garante o fim mesmo com a aba em segundo plano, quando
-          // o navegador pausa requestAnimationFrame.
-          fim = setTimeout(encerrar, tamanho * 1000);
-          if (parado) return;
-          const partida = performance.now();
-          const passo = (agora: number) => {
-            const decorrido = (agora - partida) / 1000;
-            if (decorrido >= tamanho) return encerrar();
-            desenhar(inicio + decorrido);
-            quadro = requestAnimationFrame(passo);
-          };
-          quadro = requestAnimationFrame(passo);
-        });
+      segment(t) {
+        const i = trecho(t);
+        return { de: i * passo, ate: (i + 1) * passo };
       },
 
-      stop() {
-        soltar?.();
+      async playClip(inicio, _tamanho, aoIniciar) {
+        desenhar(inicio);
+        aoIniciar?.();
       },
+
+      stop() {},
 
       destroy() {
-        soltar?.();
         tela.remove();
         texto.remove();
       },

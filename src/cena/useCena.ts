@@ -6,9 +6,9 @@ export type StatusCena =
   | 'vazia' // nada montado
   | 'carregando' // montando o vídeo
   | 'pronta' // dá para escolher o tempo
-  | 'buscando' // indo até o momento escolhido
-  | 'tocando' // os 4 segundos
-  | 'congelada' // parou no último quadro
+  | 'buscando' // carregando o momento escolhido
+  | 'tocando' // vídeo em andamento (cenas em quadros passam direto)
+  | 'congelada' // o quadro está na tela
   | 'falhou';
 
 export interface Cena {
@@ -19,6 +19,10 @@ export interface Cena {
   duracao: number;
   /** Referência que realmente carregou, para repassar a outros jogadores. */
   resolvida: SceneRef | null;
+  /** A cena é um quadro parado (fica na tela, sem "rever"). */
+  estatica: boolean;
+  /** Intervalo que mostra o mesmo quadro que `t`, quando a cena é em quadros. */
+  trecho(t: number): { de: number; ate: number } | null;
   tocar(t: number): void;
 }
 
@@ -33,6 +37,7 @@ export function useCena(ref: SceneRef | null, aoFalhar?: () => void): Cena {
   const [status, setStatus] = useState<StatusCena>('vazia');
   const [duracao, setDuracao] = useState(0);
   const [resolvida, setResolvida] = useState<SceneRef | null>(null);
+  const [estatica, setEstatica] = useState(false);
 
   const chave = ref ? JSON.stringify(ref) : '';
 
@@ -57,6 +62,7 @@ export function useCena(ref: SceneRef | null, aoFalhar?: () => void): Cena {
         handle.current = h;
         setDuracao(h.duration);
         setResolvida(h.resolved);
+        setEstatica(Boolean(h.still));
         setStatus('pronta');
       })
       .catch(() => {
@@ -92,5 +98,7 @@ export function useCena(ref: SceneRef | null, aoFalhar?: () => void): Cena {
     );
   }, []);
 
-  return { alvo, status, duracao, resolvida, tocar };
+  const trecho = useCallback((t: number) => handle.current?.segment?.(t) ?? null, []);
+
+  return { alvo, status, duracao, resolvida, estatica, trecho, tocar };
 }

@@ -157,7 +157,18 @@ interface DetalheTmdb extends FilmeTmdb {
   poster_path?: string | null;
   backdrop_path?: string | null;
   genres?: { id: number; name: string }[];
+  runtime?: number | null;
+  belongs_to_collection?: { id: number; name: string } | null;
   videos?: { results?: { key: string; site: string; type: string; official?: boolean }[] };
+  images?: {
+    backdrops?: {
+      file_path: string;
+      iso_639_1: string | null;
+      aspect_ratio: number;
+      width: number;
+      vote_average: number;
+    }[];
+  };
   credits?: { crew?: { job: string; name: string }[] };
   translations?: {
     translations?: { iso_639_1: string; data?: { title?: string; overview?: string } }[];
@@ -169,9 +180,19 @@ async function filme(chave: string, p: URLSearchParams): Promise<RespostaProxy> 
   if (!id) return { status: 400, body: { erro: 'id_invalido' } };
   const d = await tmdb<DetalheTmdb>(chave, `/movie/${id}`, {
     language: 'pt-BR',
-    append_to_response: 'videos,credits,translations',
+    append_to_response: 'videos,credits,translations,images',
     include_video_language: 'pt,en,null',
+    // Só imagens sem idioma: são as fotos do filme sem título nem logotipo.
+    include_image_language: 'null',
   });
+  // Quadros do próprio filme, em 16:9. Os mais bem avaliados primeiro.
+  const quadros = (d.images?.backdrops ?? [])
+    .filter(
+      (b) => b.iso_639_1 === null && b.width >= 1280 && Math.abs(b.aspect_ratio - 16 / 9) < 0.03,
+    )
+    .sort((a, b) => b.vote_average - a.vote_average)
+    .slice(0, 24)
+    .map((b) => b.file_path);
   const ingles = d.translations?.translations?.find((t) => t.iso_639_1 === 'en')?.data;
   const peso = (tipo: string) => (tipo === 'Trailer' ? 0 : tipo === 'Teaser' ? 1 : 2);
   const trailers = (d.videos?.results ?? [])
@@ -194,6 +215,11 @@ async function filme(chave: string, p: URLSearchParams): Promise<RespostaProxy> 
       director: direcao.join(' e '),
       poster: d.poster_path ? `${IMG}/w342${d.poster_path}` : null,
       backdrop: d.backdrop_path ? `${IMG}/w1280${d.backdrop_path}` : null,
+      runtime: d.runtime || null,
+      colecao: d.belongs_to_collection
+        ? { id: d.belongs_to_collection.id, nome: d.belongs_to_collection.name }
+        : null,
+      quadros,
       trailers,
     },
     cache: 86400,

@@ -7,41 +7,59 @@ import {
 } from 'framer-motion';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { CLIPE } from '../cena';
-import { falado } from '../lib/tempo';
+import { falado, timecode } from '../lib/tempo';
+
+export interface Zona {
+  de: number;
+  ate: number;
+}
 
 interface Props {
-  /** Duração do vídeo em segundos. 0 enquanto carrega. */
+  /** Duração em segundos. 0 enquanto carrega. */
   duracao: number;
-  /** Segundo em que o trecho começa. Define a posição inicial e o valor anunciado. */
+  /** Segundo escolhido. Define a posição inicial e o valor anunciado. */
   valor: number;
   aoMudar(valor: number): void;
   travada?: boolean;
-  /** Momentos já usados; viram zonas hachuradas de `distancia` segundos para cada lado. */
-  marcas?: number[];
-  distancia?: number;
+  /** Trechos já usados, mostrados hachurados. */
+  zonas?: Zona[];
 }
 
 const JANELA = 48;
+/** Largura máxima da parte útil da fita: um longa de 2 h cabe em poucos arrastos. */
+const FITA_MAX = 3600;
 const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** Pixels por segundo. Vídeos curtos usam 12; filmes inteiros encolhem para caber. */
+function escala(duracao: number): number {
+  if (duracao <= 300) return 12;
+  return Math.min(6, FITA_MAX / duracao);
+}
+
+/** De quantos em quantos minutos numerar a borda, para os rótulos não se tocarem. */
+function passoDoCodigo(pps: number): number {
+  const minimo = 96 / (60 * pps);
+  return [1, 2, 5, 10, 15, 30, 60].find((p) => p >= minimo) ?? 60;
+}
 
 /**
  * O seletor de tempo: uma tira de 35 mm que corre sob uma janela fixa.
  * Arrastar tem inércia e encaixa em segundos inteiros. Os quadros não
  * mostram o filme; só o que está sob a janela vai para o palco.
  */
-export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = [], distancia = 0 }: Props) {
+export function Pelicula({ duracao, valor, aoMudar, travada = false, zonas = [] }: Props) {
   const trilho = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(0);
   const reduz = useReducedMotion();
 
-  // Pixels por segundo. Trailers usam 12, e a janela de 48 px equivale ao trecho de 4 s.
-  const pps = duracao <= 300 ? 12 : duracao <= 1500 ? 6 : 3;
+  const pps = escala(duracao);
   const max = Math.max(0, Math.floor(duracao - CLIPE));
   const inativa = travada || duracao <= 0;
   const x = useMotionValue(-valor * pps);
   const atual = useRef(valor);
   const destino = useRef(valor);
   const emMovimento = useRef(false);
+  const animacao = useRef(0);
 
   useLayoutEffect(() => {
     const el = trilho.current;
@@ -74,7 +92,7 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = []
     x.set(-atual.current * pps);
   }, [pps, x]);
 
-  // Ao travar (cena revelada), a inércia para e a fita assenta no valor confirmado.
+  // Ao travar (momento confirmado), a inércia para e a fita assenta no valor confirmado.
   useEffect(() => {
     if (!travada) return;
     x.stop();
@@ -88,11 +106,14 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = []
     const alvo = limitar(t, 0, max);
     destino.current = alvo;
     emMovimento.current = true;
+    // Teclas em sequência: só a animação mais recente libera a fita, senão um
+    // fim atrasado deixaria o destino recuar para um ponto intermediário.
+    const minha = ++animacao.current;
     animate(x, -alvo * pps, {
       duration: reduz ? 0 : 0.14,
       ease: 'easeOut',
       onComplete: () => {
-        emMovimento.current = false;
+        if (minha === animacao.current) emMovimento.current = false;
       },
     });
   }
@@ -118,7 +139,12 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = []
 
   // Posição do segundo zero dentro da fita: a borda esquerda da janela.
   const zero = Math.max(0, largura / 2 - JANELA / 2);
-  const minutos = duracao > 0 ? Array.from({ length: Math.floor(duracao / 60) + 1 }, (_, m) => m) : [];
+  const passoMin = passoDoCodigo(pps);
+  const longa = duracao >= 3600;
+  const marcas =
+    duracao > 0
+      ? Array.from({ length: Math.floor(duracao / 60 / passoMin) + 1 }, (_, i) => i * passoMin)
+      : [];
 
   return (
     <div
@@ -149,6 +175,7 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = []
             modifyTarget: (alvo) => limitar(Math.round(alvo / pps), -max, 0) * pps,
           }}
           onDragStart={() => {
+            animacao.current++;
             emMovimento.current = false;
           }}
           onDragEnd={() => {
@@ -158,23 +185,24 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, marcas = []
           <div className="pelicula-furos" />
           <div className="pelicula-quadros">
             <div className="pelicula-quadros-imagem" style={{ left: zero, width: duracao * pps }}>
-              {marcas.map((m) => {
-                const de = Math.max(0, m - distancia);
-                const ate = Math.min(duracao, m + distancia);
+              {zonas.map((z) => {
+                const de = Math.max(0, z.de);
+                const ate = Math.min(duracao, z.ate);
                 return (
                   <div
-                    key={m}
+                    key={`${z.de}-${z.ate}`}
                     className="pelicula-zona"
-                    style={{ left: de * pps, width: (ate - de) * pps }}
+                    style={{ left: de * pps, width: Math.max(0, ate - de) * pps }}
                   />
                 );
               })}
             </div>
           </div>
           <div className="pelicula-codigo cifra" aria-hidden="true">
-            {minutos.map((m) => (
+            {marcas.map((m) => (
               <span key={m} style={{ left: zero + m * 60 * pps }}>
-                {String(m).padStart(2, '0')}:00
+                {/* Filmes inteiros numeram em horas e minutos; vídeos curtos, em minutos e segundos. */}
+                {longa ? timecode(m * 60).slice(0, 5) : timecode(m * 60).slice(3)}
               </span>
             ))}
           </div>

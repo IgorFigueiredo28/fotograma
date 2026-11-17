@@ -54,6 +54,7 @@ function f(
     genres: generoIds.map((g) => nomeDoGenero.get(g) ?? ''),
     poster: null,
     backdrop: null,
+    colecao: null,
     cena: { provider: 'simulada', id },
   };
 }
@@ -356,6 +357,13 @@ const COLECOES_MOCK: (Colecao & { partes: number[] })[] = [
 ];
 
 const porId = new Map(FILMES_MOCK.map((m) => [m.id, m]));
+
+for (const c of COLECOES_MOCK) {
+  for (const parte of c.partes) {
+    const filme = porId.get(parte);
+    if (filme) filme.colecao = { id: c.id, nome: c.nome };
+  }
+}
 
 /** Pistas do filme, para a cena simulada. */
 export function pistasDe(id: number): string[] | null {

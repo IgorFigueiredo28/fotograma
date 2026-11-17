@@ -6,7 +6,11 @@
 
 /** Referência serializável da cena. Viaja pela rede na Batalha. */
 export type SceneRef =
+  // Padrão: quadros estáticos do próprio filme, espalhados pela duração dele.
+  | { provider: 'quadros'; quadros: string[]; duracao: number }
+  // Alternativa: trailer do YouTube (VITE_CENA=trailer).
   | { provider: 'youtube'; keys: string[] }
+  // Demonstração sem TMDB.
   | { provider: 'simulada'; id: number };
 
 export interface SceneHandle {
@@ -14,10 +18,17 @@ export interface SceneHandle {
   readonly duration: number;
   /** A referência que de fato carregou (ex.: o trailer que funcionou). */
   readonly resolved: SceneRef;
+  /** true quando a cena é um quadro parado: fica na tela, não há o que rever. */
+  readonly still?: boolean;
   /**
-   * Mostra `length` segundos a partir de `start` e congela no último quadro.
-   * `onStart` dispara quando a imagem começa de verdade (para a revelação).
-   * Rejeita com CenaIndisponivel se o vídeo não tocar.
+   * Para cenas em quadros: o intervalo de tempo que mostra o mesmo quadro
+   * que `t`. Serve para impedir que duas chances caiam na mesma imagem.
+   */
+  segment?(t: number): { de: number; ate: number };
+  /**
+   * Mostra a cena em `start`: um quadro parado ou `length` segundos de vídeo
+   * que congelam no fim. `onStart` dispara quando a imagem aparece de verdade
+   * (para a revelação). Rejeita com CenaIndisponivel se não carregar.
    */
   playClip(start: number, length: number, onStart?: () => void): Promise<void>;
   stop(): void;
@@ -37,5 +48,5 @@ export class CenaIndisponivel extends Error {
   }
 }
 
-/** Trecho mostrado a cada revelação, em segundos. */
+/** Trecho mostrado a cada revelação quando a cena é vídeo, em segundos. */
 export const CLIPE = 4;
