@@ -1,0 +1,550 @@
+@import 'tailwindcss';
+
+/* ---------- Tokens ---------- */
+
+:root {
+  --sala: #0a1424; /* fundo */
+  --pelicula: #05080f; /* tira e barras do palco */
+  --penumbra: #16263e; /* campo de busca, lista, filetes */
+  --feixe: #f6efd9; /* texto principal e botão primário */
+  --legenda: #ffd23f; /* títulos em inglês, pontos, anel de foco */
+  --sussurro: #8fa0b8; /* texto secundário */
+  --acerto: #3ddc97; /* só feedback */
+  --erro: #ff5470; /* só feedback */
+
+  /* Jogadores: mesma luminosidade e croma, matiz a cada 45 graus. */
+  --jogador-1: oklch(0.78 0.11 25);
+  --jogador-2: oklch(0.78 0.11 70);
+  --jogador-3: oklch(0.78 0.11 115);
+  --jogador-4: oklch(0.78 0.11 160);
+  --jogador-5: oklch(0.78 0.11 205);
+  --jogador-6: oklch(0.78 0.11 250);
+  --jogador-7: oklch(0.78 0.11 295);
+  --jogador-8: oklch(0.78 0.11 340);
+
+  --granulado: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+@theme inline {
+  --color-sala: var(--sala);
+  --color-pelicula: var(--pelicula);
+  --color-penumbra: var(--penumbra);
+  --color-feixe: var(--feixe);
+  --color-legenda: var(--legenda);
+  --color-sussurro: var(--sussurro);
+  --color-acerto: var(--acerto);
+  --color-erro: var(--erro);
+}
+
+@theme {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Newsreader Variable', Georgia, serif;
+
+  /* Escala 1,25 a partir de 16 px. */
+  --text-*: initial;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.9375rem;
+  --text-2xl--line-height: 1.12;
+  --text-3xl: 2.4375rem;
+  --text-3xl--line-height: 1.08;
+  --text-4xl: 3.0625rem;
+  --text-4xl--line-height: 1.04;
+
+  --radius-controle: 10px;
+  --radius-furo: 3px;
+}
+
+/* ---------- Base ---------- */
+
+html {
+  background: var(--sala);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--sala);
+  color: var(--feixe);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 500;
+  font-stretch: 100%;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+[role='option'] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--legenda);
+  outline-offset: 2px;
+}
+
+/* Foco levado por código (título do resultado) não desenha anel. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+::selection {
+  background: var(--legenda);
+  color: var(--sala);
+}
+
+/* Em camada, para que utilitários do Tailwind possam ajustar caso a caso. */
+@layer components {
+/* ---------- Tipografia ---------- */
+
+/* Cartela de abertura. */
+.titulo {
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.display {
+  font-size: clamp(1.9375rem, 1.2rem + 3.6vw, 3.0625rem);
+}
+
+/* Timecode e placar. */
+.cifra {
+  font-stretch: 75%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sinopse {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.6;
+  max-width: 62ch;
+}
+
+.sobre-palco {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 12px #000c;
+}
+
+/* ---------- Controles ---------- */
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  border-radius: var(--radius-controle);
+  border: 1px solid var(--penumbra);
+  color: var(--feixe);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    border-color 120ms,
+    opacity 120ms;
+}
+
+.botao:hover:not(:disabled) {
+  border-color: var(--sussurro);
+}
+
+.botao:disabled {
+  opacity: 0.45;
+}
+
+.botao-primario {
+  background: var(--feixe);
+  border-color: var(--feixe);
+  color: var(--sala);
+}
+
+.botao-primario:hover:not(:disabled) {
+  background: #fff;
+  border-color: #fff;
+}
+
+.campo {
+  height: 48px;
+  width: 100%;
+  padding: 0 1rem;
+  border-radius: var(--radius-controle);
+  background: var(--penumbra);
+  color: var(--feixe);
+  border: 0;
+  text-overflow: ellipsis;
+}
+
+.campo::placeholder {
+  color: var(--sussurro);
+  opacity: 1;
+}
+
+.campo:focus-visible {
+  outline-offset: 0;
+}
+
+.campo:disabled {
+  opacity: 0.6;
+}
+
+/* Opção de um grupo (meta, tentativas, gêneros). */
+.opcao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border-radius: var(--radius-controle);
+  border: 1px solid var(--penumbra);
+  color: var(--feixe);
+  font-weight: 600;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.opcao:hover:not(:disabled) {
+  border-color: var(--sussurro);
+}
+
+.opcao[aria-pressed='true'] {
+  background: var(--feixe);
+  border-color: var(--feixe);
+  color: var(--sala);
+}
+
+.opcao:disabled {
+  opacity: 0.45;
+}
+
+input[type='range'] {
+  accent-color: var(--legenda);
+}
+
+/* ---------- Palco ---------- */
+
+.palco {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  /* Em telas baixas o palco encolhe para a tira e o palpite caberem sem rolar. */
+  max-width: max(20rem, calc(54dvh * 16 / 9));
+  margin-inline: auto;
+  overflow: hidden;
+  background: var(--pelicula);
+  /* Profundidade por luz: halo quente do projetor. */
+  box-shadow: 0 0 110px 0 color-mix(in srgb, var(--feixe) 12%, transparent);
+}
+
+.palco-barra {
+  position: absolute;
+  inset-inline: 0;
+  height: 6%;
+  background: var(--pelicula);
+}
+
+.palco-vinheta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 55%,
+    color-mix(in srgb, var(--sala) 70%, transparent) 100%
+  );
+}
+
+/* Granulação estática, 5%. Só no palco e na tira. */
+.granulacao {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--granulado);
+  opacity: 0.05;
+}
+
+/* Quadro sem imagem (carregando ou aguardando): a granulação é o conteúdo. */
+.quadro-vazio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12% 1.5rem;
+  text-align: center;
+  background-color: color-mix(in oklab, var(--penumbra) 40%, var(--pelicula));
+  background-image: var(--granulado);
+  background-blend-mode: soft-light;
+}
+
+.cena-pista {
+  position: absolute;
+  inset: 18% 8% 30%;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(1rem, 0.6rem + 2.2vw, 1.5625rem);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--feixe);
+}
+
+/* ---------- Tira de película ---------- */
+
+.pelicula {
+  --furos: 16px;
+  --codigo: 12px;
+  position: relative;
+  height: 96px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.pelicula-trilho {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--pelicula);
+}
+
+.pelicula-fita {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  cursor: grab;
+}
+
+.pelicula-fita:active {
+  cursor: grabbing;
+}
+
+.pelicula[aria-disabled='true'] .pelicula-fita {
+  cursor: default;
+}
+
+.pelicula-furos {
+  flex: none;
+  height: var(--furos);
+  /* Um furo por segundo, quatro por quadro, como no 35 mm. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16'%3E%3Crect x='2' y='4' width='8' height='8' rx='3' fill='%230A1424'/%3E%3C/svg%3E");
+  background-size: 12px 100%;
+  background-repeat: repeat-x;
+}
+
+.pelicula-quadros {
+  position: relative;
+  flex: 1;
+}
+
+.pelicula-quadros-imagem {
+  position: absolute;
+  inset-block: 0;
+  background-color: color-mix(in oklab, var(--penumbra) 62%, var(--pelicula));
+  /* Divisórias entre quadros de 48 px. Os quadros não mostram o filme. */
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 46px,
+    var(--pelicula) 46px 48px
+  );
+}
+
+.pelicula-zona {
+  position: absolute;
+  inset-block: 0;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--sussurro) 45%, transparent) 0 2px,
+    transparent 2px 7px
+  );
+  border-inline: 1px solid var(--sussurro);
+}
+
+.pelicula-codigo {
+  position: relative;
+  flex: none;
+  height: var(--codigo);
+}
+
+.pelicula-codigo span {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  padding-left: 4px;
+  border-left: 1px solid var(--sussurro);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--sussurro);
+  white-space: nowrap;
+}
+
+.pelicula-janela {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: 50%;
+  width: 48px;
+  translate: -50% 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--feixe) 7%, transparent);
+}
+
+.pelicula-janela i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 0 solid var(--legenda);
+}
+
+.pelicula-janela i:nth-child(1) {
+  top: 0;
+  left: -2px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.pelicula-janela i:nth-child(2) {
+  top: 0;
+  right: -2px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.pelicula-janela i:nth-child(3) {
+  bottom: 0;
+  left: -2px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.pelicula-janela i:nth-child(4) {
+  bottom: 0;
+  right: -2px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+.pelicula:focus-visible {
+  outline-offset: 8px;
+}
+
+@media (max-width: 639px) {
+  .pelicula {
+    --furos: 12px;
+    --codigo: 10px;
+    height: 64px;
+  }
+  .pelicula-codigo span {
+    font-size: 9px;
+  }
+}
+
+/* ---------- Timecode ---------- */
+
+.odometro {
+  display: inline-flex;
+  align-items: flex-start;
+  line-height: 1;
+}
+
+.odometro-casa {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+
+.odometro-rolo {
+  display: block;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.odometro-rolo span {
+  display: block;
+  height: 1em;
+}
+
+/* ---------- Placar ---------- */
+
+.ponto {
+  flex: none;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--penumbra);
+}
+
+.ponto[data-aceso='true'] {
+  background: var(--cor);
+}
+
+.ponto[data-lider='true'][data-aceso='true'] {
+  box-shadow: 0 0 9px 0 var(--cor);
+}
+
+/* Um único flash quando o ponto entra. */
+.ponto[data-novo='true'] {
+  animation: acender 520ms ease-out 1;
+}
+
+@keyframes acender {
+  0% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--cor) 60%, transparent),
+      0 0 18px 6px var(--cor);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent;
+  }
+}
+
+} /* fim de @layer components */
+
+/* ---------- Movimento reduzido: tudo vira fade de 120 ms ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+  .odometro-rolo {
+    transition: none !important;
+  }
+  .ponto[data-novo='true'] {
+    animation: aparecer 120ms linear 1;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
