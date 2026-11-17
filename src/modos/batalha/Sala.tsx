@@ -29,7 +29,7 @@ function raiasDe(estado: EstadoSala): Raia[] {
     cor: corDoJogador(j.cor),
     pontos: j.pontos,
     apagado: !j.online,
-    nota: !j.online ? 'saiu' : j.id === projecionista ? 'projeta' : j.id === estado.host ? 'anfitrião' : undefined,
+    nota: !j.online ? 'saiu' : j.id === projecionista ? 'escolhe' : j.id === estado.host ? 'anfitrião' : undefined,
   }));
 }
 
@@ -70,10 +70,8 @@ export function SalaDeBatalha({ codigo, perfil, souHost, aoSair }: Props) {
   }
 
   const { fase, rodada, ajustes } = estado;
-  // O projecionista remonta quando o filme dele chega ou é trocado.
-  const chaveDoJogo = rodada
-    ? `${rodada.n}:${rodada.projecionista === perfil.id ? (sala.meuFilme?.filme.id ?? '') : ''}`
-    : '';
+  // Outro filme na mesma rodada (imagem indisponível) remonta a tela do jogo.
+  const chaveDoJogo = rodada ? `${rodada.n}:${JSON.stringify(rodada.ref).length}:${JSON.stringify(rodada.ref).slice(0, 80)}` : '';
 
   return (
     <Pagina
@@ -182,35 +180,34 @@ function Saguao({ sala, estado, perfil, souHost, aoSair }: FaseProps & { aoSair(
   );
 }
 
-/* ---------- Rodada: escolha, cena e resultado ---------- */
+/* ---------- Rodada: escolha do momento, quadro e resultado ---------- */
 
 function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
   const r = estado.rodada!;
   const { fase, ajustes } = estado;
   const jogador = (id: string): Jogador | undefined => estado.jogadores.find((j) => j.id === id);
-  const projecionista = jogador(r.projecionista);
-  const souProj = r.projecionista === perfil.id;
-  const meuFilme = souProj && sala.meuFilme?.rodada === r.n ? sala.meuFilme.filme : null;
+  // Quem escolhe o momento não sabe o filme: palpita junto com os outros.
+  const souDaVez = r.projecionista === perfil.id;
+  const nomeDaVez = jogador(r.projecionista)?.nome ?? 'Alguém';
 
-  // Quem projeta monta o próprio filme desde já; os outros, só a cena liberada.
-  const ref = souProj ? (meuFilme?.cena ?? null) : (r.cena?.ref ?? null);
-  const cena = useCena(ref, souProj && fase === 'escolha' ? sala.acao.indisponivel : undefined);
+  // Todos montam a cena desde já, para o quadro aparecer ao mesmo tempo.
+  const cena = useCena(r.ref, souDaVez && fase === 'escolha' ? sala.acao.indisponivel : undefined);
 
   const [t, setT] = useState(0);
   const [tremor, setTremor] = useState(0);
   const [flash, setFlash] = useState(0);
   const [inicio, setInicio] = useState<number | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
-  const tocou = useRef(false);
+  const mostrou = useRef(false);
 
-  // Cena liberada: toca sozinha para todos assim que o vídeo estiver pronto.
+  // Momento confirmado: o quadro aparece para todos assim que a cena estiver pronta.
   useEffect(() => {
-    if (fase !== 'cena' || !r.cena || tocou.current) return;
+    if (r.t === null || mostrou.current) return;
     if (cena.status === 'pronta' || cena.status === 'congelada') {
-      tocou.current = true;
-      cena.tocar(r.cena.t);
+      mostrou.current = true;
+      cena.tocar(r.t);
     }
-  }, [fase, r.cena, cena.status, cena]);
+  }, [r.t, cena.status, cena]);
 
   // Contagem local do tempo da rodada (o anfitrião é quem encerra de fato).
   useEffect(() => {
@@ -235,22 +232,37 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
   const restante =
     inicio === null ? ajustes.tempo : Math.max(0, Math.ceil(ajustes.tempo - (agora - inicio) / 1000));
   const sobram = Math.max(0, ajustes.tentativas - usadas);
-  const ocupada = cena.status === 'buscando' || cena.status === 'tocando';
-  const nomeProj = projecionista?.nome ?? 'Alguém';
+  const pronta = cena.duracao > 0;
 
   let aviso = '';
-  if (cena.status === 'buscando') aviso = 'Buscando o quadro';
-  else if (souProj) {
-    if (!meuFilme) aviso = 'Sorteando o seu filme';
-    else if (cena.status === 'carregando') aviso = 'Carregando filme';
-    else if (cena.status === 'falhou') aviso = 'Vídeo indisponível. Sorteando outro filme';
-    else aviso = 'Escolha o momento na película e libere a cena.';
-  } else if (fase === 'escolha') aviso = `${nomeProj} está escolhendo a cena`;
-  else if (cena.status === 'falhou') aviso = 'O vídeo não carregou para você nesta rodada.';
-  else aviso = 'Carregando a cena';
+  if (cena.status === 'carregando' || cena.status === 'vazia') aviso = 'Carregando filme';
+  else if (cena.status === 'buscando') aviso = 'Revelando o quadro';
+  else if (cena.status === 'falhou') {
+    aviso =
+      souDaVez && fase === 'escolha'
+        ? 'Imagem indisponível. Sorteando outro filme'
+        : 'A imagem não carregou para você nesta rodada.';
+  } else if (fase === 'escolha') {
+    aviso = souDaVez
+      ? 'Escolha um momento na película. Você também não sabe qual é o filme.'
+      : `${nomeDaVez} está escolhendo o momento`;
+  }
 
   const res = r.resultado;
   const fimDeJogo = estado.jogadores.some((j) => j.pontos >= ajustes.meta);
+  const escolhendo = souDaVez && fase === 'escolha';
+  const umaChance = ajustes.tentativas === 1;
+
+  let apoio: string | undefined;
+  if (fase === 'cena') {
+    if (sobram === 0) {
+      apoio = umaChance
+        ? 'Você já usou sua chance. Aguarde o fim da rodada.'
+        : 'Suas tentativas acabaram. Aguarde o fim da rodada.';
+    } else {
+      apoio = umaChance ? 'Uma chance só. Pense antes de palpitar.' : `${sobram} de ${ajustes.tentativas} tentativas`;
+    }
+  }
 
   return (
     <>
@@ -262,15 +274,11 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
         aviso={fase === 'resultado' ? '' : aviso}
         fundo={res?.filme.backdrop}
         aoRever={
-          fase === 'cena' && r.cena && cena.status === 'congelada'
-            ? () => cena.tocar(r.cena!.t)
+          fase === 'cena' && r.t !== null && cena.status === 'congelada' && !cena.estatica
+            ? () => cena.tocar(r.t!)
             : undefined
         }
-      >
-        {souProj && meuFilme && fase !== 'resultado' && (
-          <LegendaDupla sobrePalco pt={meuFilme.titlePt} en={meuFilme.titleEn} />
-        )}
-      </Palco>
+      />
 
       {res ? (
         <Creditos
@@ -278,13 +286,13 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
           situacao={
             res.vencedor ? (
               <p className={venci ? 'text-acerto' : ''}>
-                {venci ? 'Você acertou' : `${jogador(res.vencedor)?.nome ?? 'Alguém'} acertou`} e
-                marca 1 ponto.
+                {venci ? 'Você acertou' : `${jogador(res.vencedor)?.nome ?? 'Alguém'} acertou`}
+                {res.porColetanea ? ' pela coletânea' : ''} e marca 1 ponto.
               </p>
             ) : (
               <p>
-                Ninguém acertou. {res.motivo === 'tempo' ? 'O tempo acabou' : 'As tentativas acabaram'}{' '}
-                e o ponto vai para {souProj ? 'você' : nomeProj}, que projetou.
+                Ninguém acertou. {res.motivo === 'tempo' ? 'O tempo acabou' : 'As chances acabaram'} e
+                ninguém pontua.
               </p>
             )
           }
@@ -299,77 +307,48 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
             </p>
           )}
         </Creditos>
-      ) : souProj ? (
-        fase === 'escolha' ? (
-          <>
+      ) : (
+        <>
+          {escolhendo && (
             <div className="mt-5 sm:mt-7">
               <Pelicula duracao={cena.duracao} valor={t} aoMudar={setT} />
             </div>
-            <div className="mt-3 text-center">
-              <Timecode segundos={t} apagado={cena.duracao <= 0} />
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <p className="text-sussurro">
-                Rodada <span className="cifra text-lg text-feixe">{r.n}</span>. Você projeta.
-              </p>
-              <div className="ml-auto flex gap-2">
-                <button
-                  type="button"
-                  className="botao"
-                  disabled={cena.duracao <= 0 || ocupada}
-                  onClick={() => cena.tocar(t)}
-                >
-                  Testar trecho
-                </button>
-                <button
-                  type="button"
-                  className="botao botao-primario"
-                  disabled={cena.duracao <= 0 || !cena.resolvida}
-                  onClick={() => cena.resolvida && sala.acao.liberar(t, cena.resolvida)}
-                >
-                  Liberar cena
-                </button>
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mt-5 text-center">
-              <Timecode segundos={r.cena?.t ?? 0} />
-            </div>
-            <p className="mt-3 text-sussurro">
-              Cena liberada. Se ninguém acertar, o ponto é seu. Tempo{' '}
-              <span className="cifra text-lg text-feixe">{restante} s</span>
-            </p>
-          </>
-        )
-      ) : (
-        <>
-          <div className="mt-5 text-center">
-            <Timecode segundos={r.cena?.t ?? 0} apagado={fase !== 'cena'} />
+          )}
+          <div className={`text-center ${escolhendo ? 'mt-3' : 'mt-5'}`}>
+            <Timecode
+              segundos={escolhendo ? t : (r.t ?? 0)}
+              apagado={escolhendo ? !pronta : fase !== 'cena'}
+            />
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sussurro">
-            <p>
-              Rodada <span className="cifra text-lg text-feixe">{r.n}</span>. {nomeProj} projeta.
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <p className="text-sussurro">
+              Rodada <span className="cifra text-lg text-feixe">{r.n}</span>.{' '}
+              {souDaVez ? 'Você escolhe o momento.' : `${nomeDaVez} escolhe o momento.`}
             </p>
             {fase === 'cena' && (
-              <p className="ml-auto">
+              <p className="ml-auto text-sussurro">
                 tempo <span className="cifra ml-1 text-lg text-feixe">{restante} s</span>
               </p>
             )}
+            {escolhendo && (
+              <button
+                type="button"
+                className="botao botao-primario ml-auto"
+                disabled={!pronta}
+                onClick={() => sala.acao.liberar(t)}
+              >
+                Revelar quadro
+              </button>
+            )}
           </div>
+
           <div className="mt-4">
             <Palpite
               aoPalpitar={sala.acao.palpitar}
               desativado={fase !== 'cena' || sobram === 0}
-              motivo={fase !== 'cena' ? 'Aguarde a cena' : 'Sem tentativas nesta rodada'}
-              apoio={
-                fase === 'cena'
-                  ? sobram === 0
-                    ? 'Suas tentativas acabaram. Aguarde o fim da rodada.'
-                    : `${sobram} de ${ajustes.tentativas} ${ajustes.tentativas === 1 ? 'tentativa' : 'tentativas'}`
-                  : undefined
-              }
+              motivo={fase !== 'cena' ? 'Aguarde o quadro' : 'Sem chances nesta rodada'}
+              apoio={apoio}
             />
           </div>
         </>

@@ -1,4 +1,3 @@
-import type { SceneRef } from '../../cena';
 import { gravar, ler, type Perfil } from '../../lib/armazenamento';
 import { obterCatalogo } from '../../lib/catalogo';
 import { embaralhar } from '../../lib/sorteio';
@@ -16,8 +15,6 @@ import {
 interface Saidas {
   enviar(msg: Msg): void;
   aoEstado(estado: EstadoSala): void;
-  /** O anfitrião é o projecionista da rodada. */
-  aoFilme(rodada: number, filme: Movie): void;
   aoPreparar(ativo: boolean): void;
   aoAviso(texto: string): void;
 }
@@ -29,7 +26,7 @@ interface Guardado {
   usados: number[];
 }
 
-/** Folga para os vídeos carregarem antes de o tempo da rodada contar. */
+/** Folga para a imagem carregar antes de o tempo da rodada contar. */
 const FOLGA_MS = 2000;
 /** Quanto o resultado fica na tela antes de a próxima rodada começar sozinha. */
 const PAUSA_MS = 10000;
@@ -46,9 +43,12 @@ export function souHostDe(codigo: string, id: string): boolean {
 }
 
 /**
- * A autoridade da sala. Roda no navegador de quem criou: guarda o filme
- * secreto, valida palpites, conta pontos e publica o estado para todos.
+ * A autoridade da sala. Roda no navegador de quem criou: guarda qual é o
+ * filme, valida palpites, conta pontos e publica o estado para todos.
  * (Entre amigos basta; não há proteção contra quem inspeciona a rede.)
+ *
+ * A cada rodada um jogador escolhe o momento, sem saber o filme, e todos
+ * palpitam ao mesmo tempo, inclusive ele. O primeiro acerto leva o ponto.
  */
 export class Anfitriao {
   estado: EstadoSala;
@@ -58,6 +58,8 @@ export class Anfitriao {
   private relogio: ReturnType<typeof setTimeout> | undefined;
   private pausa: ReturnType<typeof setTimeout> | undefined;
   private sorteio = 0;
+  /** Palpites são julgados um por vez, na ordem em que chegam. */
+  private fila: Promise<void> = Promise.resolve();
 
   constructor(
     codigo: string,
@@ -66,8 +68,9 @@ export class Anfitriao {
   ) {
     // Recarregar a aba do anfitrião não derruba a sala.
     const salvo = ler<Guardado | null>(chaveDe(codigo), null, sessionStorage);
-    if (salvo && salvo.estado.host === eu.id) {
-      this.estado = salvo.estado;
+    const compativel = salvo && (!salvo.estado.rodada || 'ref' in salvo.estado.rodada);
+    if (salvo && compativel && salvo.estado.host === eu.id) {
+      this.estado = { ...salvo.estado, ajustes: { ...AJUSTES_PADRAO, ...salvo.estado.ajustes } };
       this.segredo = salvo.segredo;
       this.pool = salvo.pool;
       this.usados = new Set(salvo.usados);
@@ -85,11 +88,10 @@ export class Anfitriao {
 
   /** Chamado quando o canal conecta. Retoma relógios se a sala foi restaurada. */
   iniciar(): void {
-    const { fase, rodada } = this.estado;
+    const { fase } = this.estado;
     this.publicar(this.estado);
     if (fase === 'cena') this.armarRelogio();
     if (fase === 'resultado') this.pausa = setTimeout(() => void this.avancar(), PAUSA_MS);
-    if (fase === 'escolha' && rodada && this.segredo) this.entregarFilme(rodada);
   }
 
   destruir(): void {
@@ -111,19 +113,6 @@ export class Anfitriao {
     gravar(chaveDe(estado.codigo), guardado, sessionStorage);
   }
 
-  private entregarFilme(rodada: Rodada): void {
-    if (!this.segredo) return;
-    if (rodada.projecionista === this.eu.id) this.saida.aoFilme(rodada.n, this.segredo);
-    else {
-      this.saida.enviar({
-        tipo: 'filme',
-        para: rodada.projecionista,
-        rodada: rodada.n,
-        filme: this.segredo,
-      });
-    }
-  }
-
   receber(msg: Msg): void {
     switch (msg.tipo) {
       case 'entrar':
@@ -131,12 +120,16 @@ export class Anfitriao {
       case 'sair':
         return this.sair(msg.id);
       case 'liberar':
-        return this.liberar(msg.de, msg.t, msg.ref);
-      case 'palpite':
-        return this.palpite(msg.de, msg.filme);
+        return this.liberar(msg.de, msg.t);
+      case 'palpite': {
+        const { de, filme } = msg;
+        const rodada = this.estado.rodada?.n ?? 0;
+        this.fila = this.fila.then(() => this.julgar(de, filme, rodada)).catch(() => undefined);
+        return;
+      }
       case 'indisponivel':
         if (this.estado.fase === 'escolha' && this.estado.rodada?.projecionista === msg.de) {
-          this.saida.aoAviso('Vídeo indisponível. Sorteamos outro filme.');
+          this.saida.aoAviso('Imagem indisponível. Sorteamos outro filme.');
           void this.novaRodada(true);
         }
         return;
@@ -163,8 +156,6 @@ export class Anfitriao {
       jogadores = [...jogadores, { id: j.id, nome, cor: livre, pontos: 0, online: true }];
     }
     this.publicar({ ...e, jogadores });
-    // Projecionista que recarregou a página recebe o filme de novo.
-    if (e.fase === 'escolha' && e.rodada?.projecionista === j.id) this.entregarFilme(e.rodada);
   }
 
   sair(id: string): void {
@@ -178,6 +169,7 @@ export class Anfitriao {
       ...e,
       jogadores: e.jogadores.map((j) => (j.id === id ? { ...j, online: false } : j)),
     });
+    // Quem escolhia o momento saiu: a vez passa adiante.
     if (e.fase === 'escolha' && e.rodada?.projecionista === id) void this.novaRodada();
     else if (e.fase === 'cena') this.conferirEsgotados();
   }
@@ -224,7 +216,7 @@ export class Anfitriao {
     this.saida.aoPreparar(true);
     try {
       this.pool = await this.montarPool(e.ajustes);
-      if (this.pool.length < 3) {
+      if (this.pool.length < 2) {
         this.saida.aoAviso('Esses filtros trazem filmes de menos. Amplie os anos, a nota ou os gêneros.');
         return;
       }
@@ -263,8 +255,8 @@ export class Anfitriao {
     throw new Error('Nenhum filme com cena disponível.');
   }
 
-  /** Passa a vez ao próximo projecionista (rodízio) e sorteia o filme dele. */
-  private async novaRodada(mesmoProjecionista = false): Promise<void> {
+  /** Sorteia o filme e passa a vez de escolher o momento ao próximo jogador (rodízio). */
+  private async novaRodada(mesmoJogador = false): Promise<void> {
     clearTimeout(this.relogio);
     clearTimeout(this.pausa);
     const minha = ++this.sorteio;
@@ -275,22 +267,22 @@ export class Anfitriao {
       filme = await this.sortear();
     } catch {
       if (minha !== this.sorteio) return;
-      this.saida.aoAviso('Acabaram os filmes com vídeo disponível. Ajuste os filtros.');
+      this.saida.aoAviso('Acabaram os filmes com imagem disponível. Ajuste os filtros.');
       this.publicar({ ...this.estado, fase: 'sala', rodada: null });
       return;
     }
-    if (minha !== this.sorteio) return;
+    if (minha !== this.sorteio || !filme.cena) return;
 
     const e = this.estado;
     const fila = e.jogadores;
-    let projecionista = anterior?.projecionista ?? '';
-    const aindaOnline = fila.some((j) => j.id === projecionista && j.online);
-    if (!mesmoProjecionista || !aindaOnline) {
-      const i = fila.findIndex((j) => j.id === projecionista);
+    let escolhe = anterior?.projecionista ?? '';
+    const aindaOnline = fila.some((j) => j.id === escolhe && j.online);
+    if (!mesmoJogador || !aindaOnline) {
+      const i = fila.findIndex((j) => j.id === escolhe);
       for (let k = 1; k <= fila.length; k++) {
         const candidato = fila[(i + k + fila.length) % fila.length];
         if (candidato.online) {
-          projecionista = candidato.id;
+          escolhe = candidato.id;
           break;
         }
       }
@@ -298,15 +290,15 @@ export class Anfitriao {
 
     this.segredo = filme;
     const rodada: Rodada = {
-      n: mesmoProjecionista && anterior ? anterior.n : (anterior?.n ?? 0) + 1,
-      projecionista,
-      cena: null,
+      n: mesmoJogador && anterior ? anterior.n : (anterior?.n ?? 0) + 1,
+      projecionista: escolhe,
+      ref: filme.cena,
+      t: null,
       usadas: {},
       palpites: [],
       resultado: null,
     };
     this.publicar({ ...e, fase: 'escolha', rodada });
-    this.entregarFilme(rodada);
   }
 
   private armarRelogio(): void {
@@ -317,33 +309,60 @@ export class Anfitriao {
     );
   }
 
-  private liberar(de: string, t: number, ref: SceneRef): void {
+  /** O jogador da vez confirmou o momento: o quadro aparece para todos. */
+  private liberar(de: string, t: number): void {
     const e = this.estado;
     if (e.fase !== 'escolha' || !e.rodada || e.rodada.projecionista !== de) return;
-    this.publicar({ ...e, fase: 'cena', rodada: { ...e.rodada, cena: { ref, t } } });
+    if (!Number.isFinite(t) || t < 0) return;
+    this.publicar({ ...e, fase: 'cena', rodada: { ...e.rodada, t: Math.floor(t) } });
     this.armarRelogio();
   }
 
-  private palpite(de: string, filme: MovieLite): void {
-    const e = this.estado;
-    const r = e.rodada;
-    if (e.fase !== 'cena' || !r || !this.segredo || de === r.projecionista) return;
-    if (!e.jogadores.some((j) => j.id === de)) return;
-    const usadas = r.usadas[de] ?? 0;
-    if (usadas >= e.ajustes.tentativas) return;
+  /** Com a regra ligada, vale qualquer filme da mesma coletânea do sorteado. */
+  private async mesmaColetanea(palpite: MovieLite): Promise<boolean> {
+    const alvo = this.segredo?.colecao;
+    if (!alvo || !this.estado.ajustes.acertoPorColetanea) return false;
+    try {
+      const cat = await obterCatalogo();
+      const completo = await cat.filme(palpite.id);
+      return completo.colecao?.id === alvo.id;
+    } catch {
+      return false;
+    }
+  }
 
-    const certo = filme.id === this.segredo.id;
+  private async julgar(de: string, palpite: MovieLite, rodadaDoPalpite: number): Promise<void> {
+    const valido = () => {
+      const e = this.estado;
+      return (
+        e.fase === 'cena' &&
+        e.rodada?.n === rodadaDoPalpite &&
+        Boolean(this.segredo) &&
+        e.jogadores.some((j) => j.id === de) &&
+        (e.rodada.usadas[de] ?? 0) < e.ajustes.tentativas
+      );
+    };
+    if (!valido() || !this.segredo) return;
+
+    const exato = palpite.id === this.segredo.id;
+    const porColetanea = !exato && (await this.mesmaColetanea(palpite));
+    // A consulta à coletânea é assíncrona: a rodada pode ter acabado nesse meio-tempo.
+    if (!valido()) return;
+
+    const e = this.estado;
+    const r = e.rodada!;
+    const certo = exato || porColetanea;
     const rodada: Rodada = {
       ...r,
-      usadas: { ...r.usadas, [de]: usadas + 1 },
+      usadas: { ...r.usadas, [de]: (r.usadas[de] ?? 0) + 1 },
       palpites: [
         ...r.palpites,
-        { jogador: de, titlePt: filme.titlePt, titleEn: filme.titleEn, certo },
+        { jogador: de, titlePt: palpite.titlePt, titleEn: palpite.titleEn, certo },
       ],
     };
     this.estado = { ...e, rodada };
     // O primeiro acerto encerra a rodada.
-    if (certo) this.concluir(de, 'acerto');
+    if (certo) this.concluir(de, 'acerto', porColetanea);
     else if (!this.conferirEsgotados()) this.publicar(this.estado);
   }
 
@@ -352,24 +371,24 @@ export class Anfitriao {
     const e = this.estado;
     const r = e.rodada;
     if (e.fase !== 'cena' || !r) return false;
-    const palpitadores = e.jogadores.filter((j) => j.online && j.id !== r.projecionista);
-    const esgotados = palpitadores.every((j) => (r.usadas[j.id] ?? 0) >= e.ajustes.tentativas);
+    const esgotados = e.jogadores
+      .filter((j) => j.online)
+      .every((j) => (r.usadas[j.id] ?? 0) >= e.ajustes.tentativas);
     if (esgotados) this.concluir(null, 'tentativas');
     return esgotados;
   }
 
-  private concluir(vencedor: string | null, motivo: Resultado['motivo']): void {
+  private concluir(vencedor: string | null, motivo: Resultado['motivo'], porColetanea = false): void {
     clearTimeout(this.relogio);
     const e = this.estado;
     const r = e.rodada;
     if (e.fase !== 'cena' || !r || !this.segredo) return;
-    // Sem acerto, o ponto vai para o projecionista.
-    const pontoPara = vencedor ?? r.projecionista;
+    // Sem acerto, ninguém pontua.
     this.publicar({
       ...e,
       fase: 'resultado',
-      jogadores: e.jogadores.map((j) => (j.id === pontoPara ? { ...j, pontos: j.pontos + 1 } : j)),
-      rodada: { ...r, resultado: { vencedor, pontoPara, motivo, filme: this.segredo } },
+      jogadores: e.jogadores.map((j) => (j.id === vencedor ? { ...j, pontos: j.pontos + 1 } : j)),
+      rodada: { ...r, resultado: { vencedor, porColetanea, motivo, filme: this.segredo } },
     });
     this.pausa = setTimeout(() => void this.avancar(), PAUSA_MS);
   }

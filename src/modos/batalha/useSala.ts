@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SceneRef } from '../../cena';
 import type { Perfil } from '../../lib/armazenamento';
-import type { Movie, MovieLite } from '../../lib/tipos';
+import type { MovieLite } from '../../lib/tipos';
 import { Anfitriao } from './anfitriao';
 import { conectar, type Transporte } from './transporte';
 import type { Ajustes, EstadoSala, Msg } from './tipos';
 
 export interface Sala {
   estado: EstadoSala | null;
-  /** O filme desta rodada, só para quem é o projecionista. */
-  meuFilme: { rodada: number; filme: Movie } | null;
   erro: string;
   aviso: string;
   conexao: 'conectando' | 'ok' | 'falhou';
@@ -18,7 +15,8 @@ export interface Sala {
   /** O anfitrião caiu; a sala espera ele voltar. */
   hostFora: boolean;
   acao: {
-    liberar(t: number, ref: SceneRef): void;
+    /** Quem escolhe o momento confirma e o quadro aparece para todos. */
+    liberar(t: number): void;
     palpitar(filme: MovieLite): void;
     indisponivel(): void;
     // só o anfitrião
@@ -36,7 +34,6 @@ export interface Sala {
  */
 export function useSala(codigo: string, perfil: Perfil, souHost: boolean): Sala {
   const [estado, setEstado] = useState<EstadoSala | null>(null);
-  const [meuFilme, setMeuFilme] = useState<Sala['meuFilme']>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [conexao, setConexao] = useState<Sala['conexao']>('conectando');
@@ -63,9 +60,6 @@ export function useSala(codigo: string, perfil: Perfil, souHost: boolean): Sala 
             hostId.current = msg.estado.host;
             setEstado(msg.estado);
             setHostFora(false);
-            break;
-          case 'filme':
-            if (msg.para === perfil.id) setMeuFilme({ rodada: msg.rodada, filme: msg.filme });
             break;
           case 'recusa':
             if (msg.para === perfil.id) setErro(msg.motivo);
@@ -102,7 +96,6 @@ export function useSala(codigo: string, perfil: Perfil, souHost: boolean): Sala 
       host = new Anfitriao(codigo, perfil, {
         enviar: (msg) => t.enviar(msg),
         aoEstado: (e) => vivo && setEstado(e),
-        aoFilme: (rodada, filme) => vivo && setMeuFilme({ rodada, filme }),
         aoPreparar: (ativo) => vivo && setPreparando(ativo),
         aoAviso: (texto) => vivo && setAviso(texto),
       });
@@ -131,7 +124,7 @@ export function useSala(codigo: string, perfil: Perfil, souHost: boolean): Sala 
       else transporte.current?.enviar(msg);
     };
     return {
-      liberar: (t, ref) => pedir({ tipo: 'liberar', de: perfil.id, t, ref }),
+      liberar: (t) => pedir({ tipo: 'liberar', de: perfil.id, t }),
       palpitar: (filme) => pedir({ tipo: 'palpite', de: perfil.id, filme }),
       indisponivel: () => pedir({ tipo: 'indisponivel', de: perfil.id }),
       ajustar: (parcial) => anfitriao.current?.ajustar(parcial),
@@ -145,5 +138,5 @@ export function useSala(codigo: string, perfil: Perfil, souHost: boolean): Sala 
     };
   }, [perfil.id]);
 
-  return { estado, meuFilme, erro, aviso, conexao, preparando, hostFora, acao };
+  return { estado, erro, aviso, conexao, preparando, hostFora, acao };
 }

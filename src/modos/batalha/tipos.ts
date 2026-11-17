@@ -19,7 +19,12 @@ export interface Ajustes {
   anoMin: number;
   anoMax: number;
   notaMin: number;
-  /** Tentativas por jogador a cada rodada (1 a 6). */
+  /**
+   * Vale acertar qualquer filme da mesma coletânea (palpitar Velozes e
+   * Furiosos 9 quando é o 10). Desligado, só o filme exato conta.
+   */
+  acertoPorColetanea: boolean;
+  /** Tentativas por jogador a cada rodada (1 a 6). O padrão é uma só. */
   tentativas: number;
   /** Segundos por rodada. */
   tempo: number;
@@ -33,19 +38,25 @@ export interface PalpiteFeito {
 }
 
 export interface Resultado {
-  /** Quem acertou primeiro, ou null se ninguém acertou. */
+  /** Quem acertou primeiro e levou o ponto, ou null se ninguém acertou. */
   vencedor: string | null;
-  /** Quem levou o ponto: o vencedor ou, sem acerto, o projecionista. */
-  pontoPara: string;
+  /** O acerto foi por outro filme da mesma coletânea. */
+  porColetanea: boolean;
   motivo: 'acerto' | 'tempo' | 'tentativas';
   filme: Movie;
 }
 
 export interface Rodada {
   n: number;
+  /**
+   * Quem escolhe o momento nesta rodada (rodízio). Não sabe qual é o filme
+   * e palpita junto com os outros.
+   */
   projecionista: string;
-  /** Preenchida quando o projecionista libera a cena. */
-  cena: { ref: SceneRef; t: number } | null;
+  /** A cena do filme sorteado. Todos montam desde o começo da rodada. */
+  ref: SceneRef;
+  /** O momento escolhido. null até o quadro ser revelado. */
+  t: number | null;
   /** Tentativas já usadas por jogador. */
   usadas: Record<string, number>;
   palpites: PalpiteFeito[];
@@ -68,12 +79,11 @@ export type Msg =
   // de qualquer jogador para o anfitrião
   | { tipo: 'entrar'; jogador: { id: string; nome: string } }
   | { tipo: 'sair'; id: string }
-  | { tipo: 'liberar'; de: string; t: number; ref: SceneRef }
+  | { tipo: 'liberar'; de: string; t: number }
   | { tipo: 'palpite'; de: string; filme: MovieLite }
   | { tipo: 'indisponivel'; de: string }
   // do anfitrião para a sala
   | { tipo: 'estado'; estado: EstadoSala }
-  | { tipo: 'filme'; para: string; rodada: number; filme: Movie }
   | { tipo: 'recusa'; para: string; motivo: string }
   | { tipo: 'fim' };
 
@@ -88,6 +98,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   anoMin: 1970,
   anoMax: new Date().getFullYear(),
   notaMin: 6.5,
-  tentativas: 3,
+  acertoPorColetanea: false,
+  tentativas: 1,
   tempo: 45,
 };

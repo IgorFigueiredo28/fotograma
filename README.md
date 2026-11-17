@@ -1,6 +1,6 @@
 # Fotograma
 
-Escolha um momento do filme na tira de película, veja 4 segundos e adivinhe o título.
+Escolha um momento do filme na tira de película, veja um quadro e adivinhe o título.
 Três modos: Diário, Treino e Batalha (2 a 8 jogadores).
 
 ## Rodar
@@ -15,13 +15,21 @@ Batalha entre abas do mesmo navegador. Para o jogo completo, copie `.env.example
 
 | Variável | Onde vale | Para quê |
 | --- | --- | --- |
-| `TMDB_API_KEY` | só no servidor | filmes, títulos pt-BR e en-US, trailers |
+| `TMDB_API_KEY` | só no servidor | filmes, títulos pt-BR e en-US, quadros dos filmes |
 | `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (ou `supabase_url` e `supabase`) | cliente, lidas no build | Batalha pela internet (Realtime) |
 | `VITE_USAR_MOCKS=1` | cliente | força os mocks |
+| `VITE_CENA=trailer` | cliente | usa o trailer do YouTube (4 s) em vez de quadros |
 
 A chave do TMDB nunca chega ao navegador: o cliente só fala com `/api/tmdb`, que em
 desenvolvimento é um middleware do Vite e em produção é a função serverless `api/tmdb.ts`
 (formato Vercel). No Supabase basta um projeto com Realtime ligado; não há tabelas.
+
+## De onde vem a cena
+
+Cada filme usa as fotos sem texto que o TMDB guarda dele (até 24). A duração do filme é
+dividida em partes iguais, uma por foto, e o momento escolhido na película decide qual aparece.
+O TMDB não informa o minuto de cada foto, então a posição é fixa por filme, igual para todos os
+jogadores, mas não é o minuto real da cena. Filmes com menos de 3 fotos ficam fora do sorteio.
 
 ## Estrutura
 
@@ -29,7 +37,7 @@ desenvolvimento é um middleware do Vite e em produção é a função serverles
 api/tmdb.ts            função serverless (produção)
 server/tmdb.ts         o proxy em si: operações fechadas, pt-BR e en-US juntos
 src/
-  cena/                SceneProvider (interface), YouTube, cena simulada, useCena
+  cena/                SceneProvider (interface), quadros, YouTube, cena simulada, useCena
   componentes/         Palco, Pelicula, Timecode, Placar, Palpite, Creditos, Leader
   lib/                 catálogo (TMDB ou mock), sorteio com semente, armazenamento, rota
   modos/               Diario, Treino, RodadaSolo
@@ -42,18 +50,21 @@ Para outra fonte de cenas, implemente `SceneProvider` e registre em `src/cena/pr
 ## Regras, em resumo
 
 - Cada acerto vale 1 ponto. A meta é 3, 5, 7, 10 ou um valor livre de 1 a 20.
-- Diário: um filme por dia (semente pela data local), 3 chances, cada uma com um momento novo
-  a pelo menos 10 s dos anteriores. Chance 2 mostra gênero e década; chance 3, ano e direção.
-  Os acertos diários somam rumo à meta. Sequência e histórico ficam no `localStorage`.
+- Diário: um filme por dia (semente pela data local), 3 chances, cada uma com um quadro novo.
+  Chance 2 mostra gênero e década; chance 3, ano e direção. Os acertos diários somam rumo à
+  meta. Sequência e histórico ficam no `localStorage`.
 - Treino: rodadas livres até a meta, com o tempo total.
-- Batalha: o anfitrião define as regras; a cada rodada o projecionista da vez escolhe o momento
-  e libera a cena. O primeiro acerto leva o ponto; sem acerto, o ponto é do projecionista.
+- Batalha: a cada rodada um jogador (em rodízio) escolhe o momento sem saber o filme, o quadro
+  aparece para todos e todos palpitam ao mesmo tempo, inclusive quem escolheu. O primeiro acerto
+  leva o ponto; sem acerto, ninguém pontua. O padrão é uma chance por jogador por rodada.
+  O anfitrião define meta, gêneros, coletâneas, anos, nota mínima, chances, tempo e se vale
+  acertar qualquer filme da mesma coletânea (palpitar Velozes e Furiosos 9 quando é o 10).
 
 ## Limites conhecidos
 
 - A sala da Batalha vive no navegador do anfitrião (sem servidor de jogo). Serve para jogar
   entre amigos; não há proteção contra quem inspeciona a rede. Se o anfitrião fechar a aba, a
   sala para; se só recarregar, ela volta.
-- Trailers costumam mostrar o título perto do fim. O seletor cobre o vídeo inteiro, como pedido.
+- As fotos são as que o TMDB tem: algumas são de divulgação, e não um quadro exato do filme.
 - Em desenvolvimento, `?yt=ID_DO_VIDEO` troca a cena simulada por um vídeo do YouTube, para
-  testar o provedor real sem chave do TMDB.
+  testar o provedor de trailer sem chave do TMDB.

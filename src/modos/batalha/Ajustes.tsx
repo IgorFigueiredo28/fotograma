@@ -231,6 +231,32 @@ export function FormularioDeAjustes({
         </div>
       </Linha>
 
+      <Linha titulo="O que vale como acerto">
+        <div role="group" aria-label="O que vale como acerto" className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="opcao font-medium"
+            aria-pressed={!a.acertoPorColetanea}
+            onClick={() => aoMudar({ acertoPorColetanea: false })}
+          >
+            Só o filme exato
+          </button>
+          <button
+            type="button"
+            className="opcao font-medium"
+            aria-pressed={a.acertoPorColetanea}
+            onClick={() => aoMudar({ acertoPorColetanea: true })}
+          >
+            Qualquer filme da coletânea
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-sussurro">
+          {a.acertoPorColetanea
+            ? 'Se o filme é Velozes e Furiosos 10, palpitar o 9 também acerta.'
+            : 'Se o filme é Velozes e Furiosos 10, palpitar o 9 conta como erro.'}
+        </p>
+      </Linha>
+
       <Linha titulo="Tentativas por jogador">
         <div role="group" aria-label="Tentativas por jogador" className="flex flex-wrap gap-2">
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -284,7 +310,8 @@ export function ResumoDeAjustes({ ajustes: a }: { ajustes: Ajustes }) {
   const soColecoes = a.soColecoes && a.colecoes.length > 0;
   const itens: [string, string][] = [
     ['Meta', `${a.meta} ${a.meta === 1 ? 'ponto' : 'pontos'}`],
-    ['Tentativas', `${a.tentativas} por jogador`],
+    ['Acerto', a.acertoPorColetanea ? 'qualquer filme da coletânea' : 'só o filme exato'],
+    ['Tentativas', a.tentativas === 1 ? 'uma chance por rodada' : `${a.tentativas} por jogador`],
     ['Tempo', `${a.tempo} s por rodada`],
   ];
   if (a.colecoes.length) itens.push(['Coletâneas', lista(a.colecoes.map((c) => c.nome))]);
