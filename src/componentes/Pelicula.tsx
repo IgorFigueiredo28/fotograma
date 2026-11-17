@@ -6,7 +6,6 @@ import {
   useReducedMotion,
 } from 'framer-motion';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { CLIPE } from '../cena';
 import { falado, timecode } from '../lib/tempo';
 
 export interface Zona {
@@ -23,9 +22,13 @@ interface Props {
   travada?: boolean;
   /** Trechos já usados, mostrados hachurados. */
   zonas?: Zona[];
+  /**
+   * Segundos do fim que não podem ser escolhidos. Só vídeo precisa disso
+   * (o trecho tem que caber); quadro parado usa o filme até o último segundo.
+   */
+  reserva?: number;
 }
 
-const JANELA = 48;
 /** Largura máxima da parte útil da fita: um longa de 2 h cabe em poucos arrastos. */
 const FITA_MAX = 3600;
 const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -47,13 +50,13 @@ function passoDoCodigo(pps: number): number {
  * Arrastar tem inércia e encaixa em segundos inteiros. Os quadros não
  * mostram o filme; só o que está sob a janela vai para o palco.
  */
-export function Pelicula({ duracao, valor, aoMudar, travada = false, zonas = [] }: Props) {
+export function Pelicula({ duracao, valor, aoMudar, travada = false, zonas = [], reserva = 0 }: Props) {
   const trilho = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(0);
   const reduz = useReducedMotion();
 
   const pps = escala(duracao);
-  const max = Math.max(0, Math.floor(duracao - CLIPE));
+  const max = Math.max(0, Math.floor(duracao - Math.max(reserva, 1)));
   const inativa = travada || duracao <= 0;
   const x = useMotionValue(-valor * pps);
   const atual = useRef(valor);
@@ -137,8 +140,8 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, zonas = [] 
     irPara(destino.current + salto);
   }
 
-  // Posição do segundo zero dentro da fita: a borda esquerda da janela.
-  const zero = Math.max(0, largura / 2 - JANELA / 2);
+  // O momento escolhido é o centro da janela, marcado pelo fio vertical.
+  const zero = largura / 2;
   const passoMin = passoDoCodigo(pps);
   const longa = duracao >= 3600;
   const marcas =
@@ -216,6 +219,7 @@ export function Pelicula({ duracao, valor, aoMudar, travada = false, zonas = [] 
         <i />
         <i />
         <i />
+        <b />
       </div>
     </div>
   );

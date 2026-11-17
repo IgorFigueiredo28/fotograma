@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCena } from '../../cena';
+import { CLIPE, useCena } from '../../cena';
 import { Creditos } from '../../componentes/Creditos';
 import { LegendaDupla } from '../../componentes/LegendaDupla';
 import { Pagina } from '../../componentes/Pagina';
@@ -311,7 +311,12 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
         <>
           {escolhendo && (
             <div className="mt-5 sm:mt-7">
-              <Pelicula duracao={cena.duracao} valor={t} aoMudar={setT} />
+              <Pelicula
+                duracao={cena.duracao}
+                valor={t}
+                aoMudar={setT}
+                reserva={cena.estatica ? 0 : CLIPE}
+              />
             </div>
           )}
           <div className={`text-center ${escolhendo ? 'mt-3' : 'mt-5'}`}>

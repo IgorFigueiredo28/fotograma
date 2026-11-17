@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useCena } from '../cena';
+import { CLIPE, useCena } from '../cena';
 import { Creditos } from '../componentes/Creditos';
 import { LegendaDupla } from '../componentes/LegendaDupla';
 import { Palco } from '../componentes/Palco';
@@ -104,22 +104,14 @@ export function RodadaSolo({
   }, [fim, revelada, cena, tempos]);
 
   /*
-   * Cada chance precisa de um momento novo: a pelo menos 10 s dos anteriores
-   * e, quando a cena é em quadros, fora do trecho que mostra um quadro já visto.
+   * Cada chance precisa de um momento novo. Com cena em quadros, o bloqueio
+   * é exatamente o trecho que mostra um quadro já visto, sem folga: um
+   * segundo depois já é outro quadro. Com vídeo, vale a distância de 10 s.
    */
-  const zonas: Zona[] = anteriores.map((p) => {
-    const quadro = cena.trecho(p);
-    return {
-      de: Math.min(quadro?.de ?? p, p - DISTANCIA),
-      ate: Math.max(quadro?.ate ?? p, p + DISTANCIA),
-    };
-  });
-  const valido = anteriores.every((p) => {
-    const quadro = cena.trecho(p);
-    const longe = Math.abs(p - t) >= DISTANCIA;
-    const outroQuadro = !quadro || t < quadro.de || t >= quadro.ate;
-    return longe && outroQuadro;
-  });
+  const zonas: Zona[] = anteriores.map(
+    (p) => cena.trecho(p) ?? { de: p - DISTANCIA + 1, ate: p + DISTANCIA },
+  );
+  const valido = zonas.every((z) => t < z.de || t >= z.ate);
 
   function revelar() {
     if (!pronta || revelada || !valido) return;
@@ -194,6 +186,7 @@ export function RodadaSolo({
               aoMudar={setT}
               travada={revelada}
               zonas={zonas}
+              reserva={cena.estatica ? 0 : CLIPE}
             />
           </div>
           <div className="mt-3 text-center">

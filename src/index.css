@@ -445,6 +445,17 @@ input[type='range'] {
   border-right-width: 2px;
 }
 
+/* O fio no centro da janela: é ele que aponta o momento escolhido. */
+.pelicula-janela b {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 50%;
+  width: 2px;
+  translate: -50% 0;
+  background: var(--legenda);
+}
+
 .pelicula:focus-visible {
   outline-offset: 8px;
 }
