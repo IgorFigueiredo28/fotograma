@@ -149,8 +149,8 @@ export function Batalha({ codigo }: { codigo?: string }) {
 
         {!temSupabase && (
           <p className="mt-10 text-xs text-sussurro">
-            Sem Supabase configurado, a sala funciona só entre abas deste navegador. Defina
-            VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para jogar pela internet.
+            Sem Supabase configurado, a sala funciona só entre abas deste navegador. Configure a
+            URL e a chave pública do Supabase no servidor para jogar pela internet.
           </p>
         )}
       </section>

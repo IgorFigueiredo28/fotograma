@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Msg } from './tipos';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const chave = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+// Vêm do build (vite.config.ts), que aceita mais de um nome de variável.
+const url = __SUPABASE_URL__;
+const chave = __SUPABASE_CHAVE__;
 
 /** Sem Supabase configurado, a sala usa BroadcastChannel (abas do mesmo navegador). */
 export const temSupabase = Boolean(url && chave);
@@ -23,7 +24,7 @@ let cliente: SupabaseClient | null = null;
 
 /** Canal Realtime com broadcast (mensagens) e presence (quem caiu). */
 function viaSupabase(codigo: string, meuId: string, o: Ouvintes): Transporte {
-  cliente ??= createClient(url!, chave!, { realtime: { params: { eventsPerSecond: 20 } } });
+  cliente ??= createClient(url, chave, { realtime: { params: { eventsPerSecond: 20 } } });
   const canal = cliente.channel(`fotograma:${codigo}`, {
     config: { broadcast: { self: false }, presence: { key: meuId } },
   });

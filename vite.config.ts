@@ -28,9 +28,42 @@ function proxyTmdb(chave: string | undefined): Plugin {
   };
 }
 
+/**
+ * A chave do Supabase vai para o navegador, então só pode ser a anon (ou
+ * publishable). Se alguém colar a service_role ou a secret, ela não entra
+ * no bundle e o build avisa.
+ */
+function chavePublica(chave: string): string {
+  if (!chave) return '';
+  let secreta = chave.startsWith('sb_secret_');
+  try {
+    const corpo = JSON.parse(Buffer.from(chave.split('.')[1] ?? '', 'base64url').toString());
+    if (corpo.role === 'service_role') secreta = true;
+  } catch {
+    // não é um JWT: chave no formato novo
+  }
+  if (secreta) {
+    console.warn(
+      '\n[fotograma] A chave do Supabase configurada é secreta (service_role). ' +
+        'Ela NÃO foi incluída no site. Use a anon ou a publishable key.\n',
+    );
+    return '';
+  }
+  return chave;
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Aceita os nomes do .env.example e os nomes curtos usados no painel da Vercel.
+  const supabaseUrl = env.VITE_SUPABASE_URL || env.supabase_url || env.SUPABASE_URL || '';
+  const supabaseChave = chavePublica(
+    env.VITE_SUPABASE_ANON_KEY || env.supabase || env.SUPABASE || env.SUPABASE_ANON_KEY || '',
+  );
   return {
     plugins: [react(), tailwindcss(), proxyTmdb(env.TMDB_API_KEY || undefined)],
+    define: {
+      __SUPABASE_URL__: JSON.stringify(supabaseUrl.trim()),
+      __SUPABASE_CHAVE__: JSON.stringify(supabaseChave.trim()),
+    },
   };
 });

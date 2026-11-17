@@ -16,7 +16,7 @@ Batalha entre abas do mesmo navegador. Para o jogo completo, copie `.env.example
 | Variável | Onde vale | Para quê |
 | --- | --- | --- |
 | `TMDB_API_KEY` | só no servidor | filmes, títulos pt-BR e en-US, trailers |
-| `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` | cliente | Batalha pela internet (Realtime) |
+| `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (ou `supabase_url` e `supabase`) | cliente, lidas no build | Batalha pela internet (Realtime) |
 | `VITE_USAR_MOCKS=1` | cliente | força os mocks |
 
 A chave do TMDB nunca chega ao navegador: o cliente só fala com `/api/tmdb`, que em
