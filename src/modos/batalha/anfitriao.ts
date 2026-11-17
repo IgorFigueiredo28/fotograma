@@ -29,7 +29,7 @@ interface Guardado {
 /** Folga para a imagem carregar antes de o tempo da rodada contar. */
 const FOLGA_MS = 2000;
 /** Quanto o resultado fica na tela antes de a próxima rodada começar sozinha. */
-const PAUSA_MS = 10000;
+export const PAUSA_MS = 5000;
 
 const chaveDe = (codigo: string) => `fotograma:sala:${codigo}`;
 
@@ -48,7 +48,8 @@ export function souHostDe(codigo: string, id: string): boolean {
  * (Entre amigos basta; não há proteção contra quem inspeciona a rede.)
  *
  * A cada rodada um jogador escolhe o momento, sem saber o filme, e todos
- * palpitam ao mesmo tempo, inclusive ele. O primeiro acerto leva o ponto.
+ * palpitam ao mesmo tempo, inclusive ele. Cada um que acerta marca 1 ponto.
+ * A rodada acaba quando todos já jogaram ou quando o tempo termina.
  */
 export class Anfitriao {
   estado: EstadoSala;
@@ -68,7 +69,10 @@ export class Anfitriao {
   ) {
     // Recarregar a aba do anfitrião não derruba a sala.
     const salvo = ler<Guardado | null>(chaveDe(codigo), null, sessionStorage);
-    const compativel = salvo && (!salvo.estado.rodada || 'ref' in salvo.estado.rodada);
+    const rodadaSalva = salvo?.estado.rodada;
+    const compativel =
+      !rodadaSalva ||
+      ('ref' in rodadaSalva && (!rodadaSalva.resultado || 'acertos' in rodadaSalva.resultado));
     if (salvo && compativel && salvo.estado.host === eu.id) {
       this.estado = { ...salvo.estado, ajustes: { ...AJUSTES_PADRAO, ...salvo.estado.ajustes } };
       this.segredo = salvo.segredo;
@@ -171,7 +175,7 @@ export class Anfitriao {
     });
     // Quem escolhia o momento saiu: a vez passa adiante.
     if (e.fase === 'escolha' && e.rodada?.projecionista === id) void this.novaRodada();
-    else if (e.fase === 'cena') this.conferirEsgotados();
+    else if (e.fase === 'cena') this.conferirFim();
   }
 
   ajustar(parcial: Partial<Ajustes>): void {
@@ -304,7 +308,7 @@ export class Anfitriao {
   private armarRelogio(): void {
     clearTimeout(this.relogio);
     this.relogio = setTimeout(
-      () => this.concluir(null, 'tempo'),
+      () => this.concluir('tempo'),
       this.estado.ajustes.tempo * 1000 + FOLGA_MS,
     );
   }
@@ -331,6 +335,12 @@ export class Anfitriao {
     }
   }
 
+  /** Já acertou ou gastou as chances: não palpita mais nesta rodada. */
+  private terminou(rodada: Rodada, id: string): boolean {
+    const acertou = rodada.palpites.some((p) => p.jogador === id && p.certo);
+    return acertou || (rodada.usadas[id] ?? 0) >= this.estado.ajustes.tentativas;
+  }
+
   private async julgar(de: string, palpite: MovieLite, rodadaDoPalpite: number): Promise<void> {
     const valido = () => {
       const e = this.estado;
@@ -339,7 +349,7 @@ export class Anfitriao {
         e.rodada?.n === rodadaDoPalpite &&
         Boolean(this.segredo) &&
         e.jogadores.some((j) => j.id === de) &&
-        (e.rodada.usadas[de] ?? 0) < e.ajustes.tentativas
+        !this.terminou(e.rodada, de)
       );
     };
     if (!valido() || !this.segredo) return;
@@ -357,39 +367,49 @@ export class Anfitriao {
       usadas: { ...r.usadas, [de]: (r.usadas[de] ?? 0) + 1 },
       palpites: [
         ...r.palpites,
-        { jogador: de, titlePt: palpite.titlePt, titleEn: palpite.titleEn, certo },
+        {
+          jogador: de,
+          // A rodada continua para os outros: palpite certo não publica o título.
+          titlePt: certo ? '' : palpite.titlePt,
+          titleEn: certo ? '' : palpite.titleEn,
+          certo,
+          porColetanea,
+        },
       ],
     };
-    this.estado = { ...e, rodada };
-    // O primeiro acerto encerra a rodada.
-    if (certo) this.concluir(de, 'acerto', porColetanea);
-    else if (!this.conferirEsgotados()) this.publicar(this.estado);
+    // Cada um que acerta marca 1 ponto, na hora.
+    this.estado = {
+      ...e,
+      rodada,
+      jogadores: certo
+        ? e.jogadores.map((j) => (j.id === de ? { ...j, pontos: j.pontos + 1 } : j))
+        : e.jogadores,
+    };
+    if (!this.conferirFim()) this.publicar(this.estado);
   }
 
-  /** Se ninguém mais pode palpitar, a rodada termina sem acerto. */
-  private conferirEsgotados(): boolean {
+  /** Quando todos já jogaram, a rodada termina sem esperar o relógio. */
+  private conferirFim(): boolean {
     const e = this.estado;
     const r = e.rodada;
     if (e.fase !== 'cena' || !r) return false;
-    const esgotados = e.jogadores
-      .filter((j) => j.online)
-      .every((j) => (r.usadas[j.id] ?? 0) >= e.ajustes.tentativas);
-    if (esgotados) this.concluir(null, 'tentativas');
-    return esgotados;
+    const todos = e.jogadores.filter((j) => j.online).every((j) => this.terminou(r, j.id));
+    if (todos) this.concluir('todos');
+    return todos;
   }
 
-  private concluir(vencedor: string | null, motivo: Resultado['motivo'], porColetanea = false): void {
+  private concluir(motivo: Resultado['motivo']): void {
     clearTimeout(this.relogio);
     const e = this.estado;
     const r = e.rodada;
     if (e.fase !== 'cena' || !r || !this.segredo) return;
-    // Sem acerto, ninguém pontua.
+    const acertos = r.palpites.filter((p) => p.certo).map((p) => p.jogador);
     this.publicar({
       ...e,
       fase: 'resultado',
-      jogadores: e.jogadores.map((j) => (j.id === vencedor ? { ...j, pontos: j.pontos + 1 } : j)),
-      rodada: { ...r, resultado: { vencedor, porColetanea, motivo, filme: this.segredo } },
+      rodada: { ...r, resultado: { acertos, motivo, filme: this.segredo } },
     });
+    // O anfitrião pode adiantar; senão a próxima rodada vem sozinha.
     this.pausa = setTimeout(() => void this.avancar(), PAUSA_MS);
   }
 
@@ -397,7 +417,11 @@ export class Anfitriao {
     clearTimeout(this.pausa);
     const e = this.estado;
     if (e.fase !== 'resultado') return;
-    if (e.jogadores.some((j) => j.pontos >= e.ajustes.meta)) {
+    // Vence quem tiver mais pontos quando alguém alcança a meta. Como mais de
+    // um jogador pontua por rodada, empate na liderança pede outra rodada.
+    const maior = Math.max(...e.jogadores.map((j) => j.pontos));
+    const lideres = e.jogadores.filter((j) => j.pontos === maior).length;
+    if (maior >= e.ajustes.meta && lideres === 1) {
       this.publicar({ ...e, fase: 'podio' });
       return;
     }

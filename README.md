@@ -55,8 +55,11 @@ Para outra fonte de cenas, implemente `SceneProvider` e registre em `src/cena/pr
   meta. Sequência e histórico ficam no `localStorage`.
 - Treino: rodadas livres até a meta, com o tempo total.
 - Batalha: a cada rodada um jogador (em rodízio) escolhe o momento sem saber o filme, o quadro
-  aparece para todos e todos palpitam ao mesmo tempo, inclusive quem escolheu. O primeiro acerto
-  leva o ponto; sem acerto, ninguém pontua. O padrão é uma chance por jogador por rodada.
+  aparece para todos e todos palpitam ao mesmo tempo, inclusive quem escolheu. Cada um que
+  acerta marca 1 ponto. A rodada acaba quando todos já jogaram ou quando o tempo termina; o
+  anfitrião passa para a próxima ou ela começa sozinha em 5 segundos. Vence quem tiver mais
+  pontos quando alguém alcança a meta; empate na liderança pede rodada de desempate. O padrão é
+  uma chance por jogador por rodada.
   O anfitrião define meta, gêneros, coletâneas, anos, nota mínima, chances, tempo e se vale
   acertar qualquer filme da mesma coletânea (palpitar Velozes e Furiosos 9 quando é o 10).
 

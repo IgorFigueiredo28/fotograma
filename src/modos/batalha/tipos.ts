@@ -32,17 +32,19 @@ export interface Ajustes {
 
 export interface PalpiteFeito {
   jogador: string;
+  /** Vazio quando o palpite está certo: a rodada continua e o título não pode vazar. */
   titlePt: string;
   titleEn: string;
   certo: boolean;
+  /** Acertou por outro filme da mesma coletânea. */
+  porColetanea: boolean;
 }
 
 export interface Resultado {
-  /** Quem acertou primeiro e levou o ponto, ou null se ninguém acertou. */
-  vencedor: string | null;
-  /** O acerto foi por outro filme da mesma coletânea. */
-  porColetanea: boolean;
-  motivo: 'acerto' | 'tempo' | 'tentativas';
+  /** Todos que acertaram, na ordem. Cada um marcou 1 ponto. */
+  acertos: string[];
+  /** A rodada acabou porque todos já tinham jogado ou porque o tempo acabou. */
+  motivo: 'todos' | 'tempo';
   filme: Movie;
 }
 

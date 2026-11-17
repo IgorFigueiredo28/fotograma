@@ -82,8 +82,8 @@ export function Batalha({ codigo }: { codigo?: string }) {
       <section className="max-w-[62ch] pt-6 sm:pt-12">
         <h1 className="titulo display">{codigo ? `Sala ${codigo}` : 'Batalha'}</h1>
         <p className="mt-4 text-lg text-sussurro">
-          De 2 a 8 jogadores. A cada rodada, um jogador escolhe o momento e todos correm para acertar
-          o filme.
+          De 2 a 8 jogadores. A cada rodada, um jogador escolhe o momento e todos palpitam ao mesmo
+          tempo. Quem acerta marca ponto; vence quem acertar mais.
         </p>
 
         <form onSubmit={entrar} noValidate className="mt-10">

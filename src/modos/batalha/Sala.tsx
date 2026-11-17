@@ -10,7 +10,9 @@ import { Fileira, PlacarMeta, Raias, type Raia } from '../../componentes/Placar'
 import { Timecode } from '../../componentes/Timecode';
 import type { Perfil } from '../../lib/armazenamento';
 import { corDoJogador } from '../../lib/jogadores';
+import { lista } from '../../lib/tempo';
 import { FormularioDeAjustes, ResumoDeAjustes } from './Ajustes';
+import { PAUSA_MS } from './anfitriao';
 import { MAX_JOGADORES, type EstadoSala, type Jogador } from './tipos';
 import { useSala, type Sala } from './useSala';
 
@@ -217,21 +219,23 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
     return () => clearInterval(relogio);
   }, [fase]);
 
+  // Meus palpites nesta rodada: errar treme o palco, acertar dá o flash.
+  const meus = r.palpites.filter((p) => p.jogador === perfil.id);
+  const acertei = meus.some((p) => p.certo);
+  const meusAntes = useRef(meus.length);
+  useEffect(() => {
+    if (meus.length > meusAntes.current) {
+      if (acertei) setFlash((n) => n + 1);
+      else setTremor((n) => n + 1);
+    }
+    meusAntes.current = meus.length;
+  }, [meus.length, acertei]);
+
   const usadas = r.usadas[perfil.id] ?? 0;
-  const usadasAntes = useRef(usadas);
-  useEffect(() => {
-    if (usadas > usadasAntes.current && r.resultado?.vencedor !== perfil.id) setTremor((n) => n + 1);
-    usadasAntes.current = usadas;
-  }, [usadas, r.resultado, perfil.id]);
-
-  const venci = r.resultado?.vencedor === perfil.id;
-  useEffect(() => {
-    if (venci) setFlash((n) => n + 1);
-  }, [venci]);
-
   const restante =
     inicio === null ? ajustes.tempo : Math.max(0, Math.ceil(ajustes.tempo - (agora - inicio) / 1000));
-  const sobram = Math.max(0, ajustes.tentativas - usadas);
+  // Quem já acertou não palpita de novo.
+  const sobram = acertei ? 0 : Math.max(0, ajustes.tentativas - usadas);
   const pronta = cena.duracao > 0;
 
   let aviso = '';
@@ -249,13 +253,21 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
   }
 
   const res = r.resultado;
-  const fimDeJogo = estado.jogadores.some((j) => j.pontos >= ajustes.meta);
+  // Alguém alcançou a meta sozinho na frente: acabou. Empate na ponta pede desempate.
+  const maior = Math.max(...estado.jogadores.map((j) => j.pontos));
+  const lideres = estado.jogadores.filter((j) => j.pontos === maior).length;
+  const metaBatida = maior >= ajustes.meta;
+  const fimDeJogo = metaBatida && lideres === 1;
+  const desempate = metaBatida && lideres > 1;
+  const proxima = fimDeJogo ? 'Ver pódio' : desempate ? 'Rodada de desempate' : 'Próxima rodada';
   const escolhendo = souDaVez && fase === 'escolha';
   const umaChance = ajustes.tentativas === 1;
 
   let apoio: string | undefined;
   if (fase === 'cena') {
-    if (sobram === 0) {
+    if (acertei) {
+      apoio = 'Você acertou e marcou 1 ponto. Aguarde o fim da rodada.';
+    } else if (sobram === 0) {
       apoio = umaChance
         ? 'Você já usou sua chance. Aguarde o fim da rodada.'
         : 'Suas tentativas acabaram. Aguarde o fim da rodada.';
@@ -284,23 +296,32 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
         <Creditos
           filme={res.filme}
           situacao={
-            res.vencedor ? (
-              <p className={venci ? 'text-acerto' : ''}>
-                {venci ? 'Você acertou' : `${jogador(res.vencedor)?.nome ?? 'Alguém'} acertou`}
-                {res.porColetanea ? ' pela coletânea' : ''} e marca 1 ponto.
+            <>
+              <p className={acertei ? 'text-acerto' : meus.length ? 'text-erro' : ''}>
+                {acertei
+                  ? `Você acertou${meus.some((p) => p.certo && p.porColetanea) ? ' pela coletânea' : ''} e marcou 1 ponto.`
+                  : meus.length
+                    ? 'Você errou.'
+                    : 'Você não palpitou a tempo.'}
               </p>
-            ) : (
-              <p>
-                Ninguém acertou. {res.motivo === 'tempo' ? 'O tempo acabou' : 'As chances acabaram'} e
-                ninguém pontua.
+              <p className="mt-1 text-base font-medium text-sussurro">
+                {res.acertos.length === 0
+                  ? 'Ninguém acertou nesta rodada.'
+                  : `${res.acertos.length === 1 ? 'Acertou' : 'Acertaram'}: ${lista(
+                      res.acertos.map((id) => (id === perfil.id ? 'você' : (jogador(id)?.nome ?? 'alguém'))),
+                    )}.`}
+                {desempate && ' Empate na liderança: vem uma rodada de desempate.'}
               </p>
-            )
+            </>
           }
         >
           {souHost ? (
-            <button type="button" className="botao botao-primario" onClick={sala.acao.avancar}>
-              {fimDeJogo ? 'Ver pódio' : 'Próxima rodada'}
-            </button>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="button" className="botao botao-primario" onClick={sala.acao.avancar}>
+                {proxima}
+              </button>
+              <p className="text-sussurro">Ou segue sozinho em {PAUSA_MS / 1000} segundos.</p>
+            </div>
           ) : (
             <p className="text-sussurro">
               {fimDeJogo ? 'O pódio já vem.' : 'A próxima rodada começa em instantes.'}
@@ -372,8 +393,15 @@ function Jogo({ sala, estado, perfil, souHost }: FaseProps) {
                   >
                     {quem?.nome ?? 'Alguém'}
                   </span>
-                  <LegendaDupla pt={p.titlePt} en={p.titleEn} className="min-w-0 flex-1 leading-snug" />
-                  <span className="shrink-0 text-xs text-erro">errou</span>
+                  {/* Palpite certo não mostra o título: os outros ainda estão jogando. */}
+                  {p.certo ? (
+                    <span className="min-w-0 flex-1 text-sussurro">já respondeu</span>
+                  ) : (
+                    <LegendaDupla pt={p.titlePt} en={p.titleEn} className="min-w-0 flex-1 leading-snug" />
+                  )}
+                  <span className={`shrink-0 text-xs ${p.certo ? 'text-acerto' : 'text-erro'}`}>
+                    {p.certo ? 'acertou' : 'errou'}
+                  </span>
                 </li>
               );
             })}
@@ -400,8 +428,8 @@ function Podio({ sala, estado, perfil, souHost, aoSair }: FaseProps & { aoSair()
     <section className="pt-6 sm:pt-12">
       <h1 className="titulo display">Pódio</h1>
       <p className="mt-3 text-lg text-sussurro">
-        {campeao.id === perfil.id ? 'Você bateu' : `${campeao.nome} bateu`} a meta de {meta}{' '}
-        {meta === 1 ? 'ponto' : 'pontos'}.
+        {campeao.id === perfil.id ? 'Você venceu' : `${campeao.nome} venceu`} com {campeao.pontos}{' '}
+        {campeao.pontos === 1 ? 'acerto' : 'acertos'}.
       </p>
       <ol className="mt-8 divide-y divide-penumbra border-y border-penumbra">
         {ordem.map((j, i) => {
