@@ -71,3 +71,10 @@ Para outra fonte de cenas, implemente `SceneProvider` e registre em `src/cena/pr
 - As fotos são as que o TMDB tem: algumas são de divulgação, e não um quadro exato do filme.
 - Em desenvolvimento, `?yt=ID_DO_VIDEO` troca a cena simulada por um vídeo do YouTube, para
   testar o provedor de trailer sem chave do TMDB.
+
+## Créditos
+
+Dados e imagens dos filmes vêm do [TMDB](https://www.themoviedb.org). O rodapé de todas as telas
+mostra o logo e o aviso que os [termos da API](https://www.themoviedb.org/api-terms-of-use) exigem:
+"This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved
+by TMDB."
